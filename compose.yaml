@@ -1,0 +1,66 @@
+name: itau-copilot
+services:
+  mcp:
+    build:
+      context: ./mcp-server-go
+      target: runtime
+    environment:
+      DATABASE_PATH: /data/poc.db
+      MCP_SERVICE_TOKEN: ${MCP_SERVICE_TOKEN:?Execute python3 scripts/setup_env.py}
+      APPROVAL_SERVICE_TOKEN: ${APPROVAL_SERVICE_TOKEN:?Execute python3 scripts/setup_env.py}
+    volumes:
+      - poc-data:/data
+    networks: [backend]
+    restart: unless-stopped
+    init: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+  app:
+    build: ./agent-python
+    environment:
+      LLM_MODE: ${LLM_MODE:-offline}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-}
+      OPENAI_TIMEOUT_SECONDS: ${OPENAI_TIMEOUT_SECONDS:-60}
+      MCP_SERVER_URL: http://mcp:8080/mcp
+      MCP_SERVICE_TOKEN: ${MCP_SERVICE_TOKEN}
+      APPROVAL_SERVICE_TOKEN: ${APPROVAL_SERVICE_TOKEN}
+    ports:
+      - "127.0.0.1:${APP_PORT:-8000}:8000"
+    depends_on:
+      mcp:
+        condition: service_healthy
+    networks: [backend, egress]
+    restart: unless-stopped
+    init: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+  test-go:
+    profiles: [test]
+    build:
+      context: ./mcp-server-go
+      target: test
+    command: [go, test, -race, -count=1, ./...]
+  test-python:
+    profiles: [test]
+    build: ./agent-python
+    environment:
+      LLM_MODE: offline
+      MCP_SERVER_URL: http://mcp:8080/mcp
+      MCP_SERVICE_TOKEN: ${MCP_SERVICE_TOKEN}
+      APPROVAL_SERVICE_TOKEN: ${APPROVAL_SERVICE_TOKEN}
+    networks: [backend]
+    command: [python, -m, unittest, discover, -s, tests, -v]
+  go-tools:
+    profiles: [tools]
+    image: golang:1.24.6-bookworm
+    working_dir: /src
+    volumes:
+      - ./mcp-server-go:/src
+    command: [go, mod, tidy]
+volumes:
+  poc-data:
+networks:
+  backend:
+    internal: true
+  egress:

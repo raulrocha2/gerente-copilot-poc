@@ -1,47 +1,49 @@
-# Decisões de arquitetura (ADRs resumidos)
+# Decisões de arquitetura
 
-## ADR-1 — Cenário: contestação de compra no cartão
-Frequente, sensível, com regras objetivas e ação de escrita. Permite
-demonstrar guardrails reais, não só chat. Alternativas consideradas:
-briefing pré-reunião (positivo, mas sem risco/escrita) e recomendação de
-investimento (risco regulatório alto para uma POC).
+## ADR 1: contestação como apoio ao gerente
 
-## ADR-2 — MCP sobre stdio, JSON-RPC 2.0, sem SDK externo
-O servidor Go implementa `initialize`, `tools/list`, `tools/call` e `ping`
-direto no protocolo. Trade-off: menos conveniência que o SDK oficial, mas
-zero dependência, binário único, superfície auditável e nenhum risco de
-versão na véspera da demo. Em produção, eu adotaria o SDK oficial e
-transporte HTTP com autenticação.
+O cenário combina consulta a dados, contexto de atendimento, regras objetivas e escrita supervisionada. O sistema abre uma solicitação fictícia de análise; não decide fraude nem concede reembolso. Prazo de 90 dias, liquidação e demais condições são regras da POC, não políticas reais do banco.
 
-## ADR-3 — Elegibilidade é código, nunca LLM
-Prazo (≤90 dias), status `settled`, valor > 0 e ausência de contestação
-prévia são regras no Go. O LLM recebe o resultado pronto e apenas o explica.
-Se o LLM alucinar, ele não consegue abrir um caso inelegível: o servidor
-revalida na escrita.
+## ADR 2: Go e Python separados por MCP oficial
 
-## ADR-4 — Confirmação humana antes de escrita
-`open_dispute_case` só é chamada com `--confirm` / confirmação interativa.
-O agente mostra o resumo e o efeito antes. Sem confirmação, nada é escrito.
+O servidor usa `github.com/modelcontextprotocol/go-sdk` e o agente usa o SDK MCP Python. Streamable HTTP conecta serviços independentes no Compose. Descoberta e chamadas são validadas por clientes de linguagens diferentes. A versão inicial implementava stdio manualmente; a migração reduz código próprio de protocolo e permite separar os containers.
 
-## ADR-5 — LLM opcional, com fallback determinístico
-Com `ANTHROPIC_API_KEY` ou `OPENAI_API_KEY`, o LLM redige o briefing e a
-fala sugerida a partir das saídas das tools (grounding). Sem chave, um
-template gera o mesmo conteúdo estruturado. A demo nunca quebra por rede
-ou chave — e a diferença de qualidade vira ponto de discussão, não risco.
+Alternativa: Python e Go como subprocesso no mesmo container, com stdio. Seria suficiente para o case e exigiria menos infraestrutura. Escolhemos HTTP para demonstrar fronteiras de execução e persistência compartilhada, aceitando configuração e autenticação adicionais. As versões usadas estão fixadas em `go.mod`, `go.sum` e `requirements.txt`; não são uma afirmação de que sejam as versões mais recentes.
 
-## ADR-6 — Dados fictícios em memória, PII mascarada
-Clientes, transações e faturas são fixtures no Go. CPF/cartão só aparecem
-mascarados. Descrições de transação são tratadas como dado não confiável
-(caso de prompt injection na demo) e nunca como instrução.
+## ADR 3: workflow determinístico e LLM para linguagem
 
-## ADR-7 — Observabilidade desde a POC
-Cada execução emite audit log estruturado (JSON lines): tool chamada,
-latência, decisão determinística e se houve confirmação. Sem PII no log.
-Em produção: OpenTelemetry, métricas de qualidade e avaliação offline.
+A ordem das consultas, a decisão de abrir caso e a confirmação são código. Elegibilidade tem uma única implementação no domínio Go, reexecutada na escrita. Python usa a decisão recebida; não duplica regras bancárias. Estados e eventos permitem explicar o fluxo sem framework de agentes ou múltiplos agentes.
 
-## O que eu faria em produção (fora do escopo da POC)
-- Autenticação/autorização do gerente e do cliente (OAuth, escopos por tool)
-- Persistência e idempotência na abertura de caso (chave de idempotência)
-- Avaliação: dataset dourado de atendimentos, testes de regressão de prompt
-- Experimentos A/B de modelo/prompt com métricas de resolução e CSAT
-- Redação de PII antes do LLM e retenção conforme LGPD
+OpenAI usa Responses API, schema Pydantic, limite de saída e prazo total. O modelo é configurado por ambiente. Saída estruturada não prova veracidade: referências e algumas afirmações inseguras são verificadas, mas a validação semântica é limitada e a sugestão requer revisão humana. Textos não confiáveis nunca conferem capacidade de escrita.
+
+## ADR 4: confirmação na aplicação e autorização no domínio
+
+A proposta fica no backend e está vinculada à sessão. Depois da confirmação com CSRF e verificação de origem, a aplicação chama uma rota interna com credencial separada. Go gera um token opaco de cinco minutos e persiste apenas seu hash, o hash da proposta, expiração e consumo.
+
+A tool de escrita exige proposta exata, token e chave de idempotência. Em uma transação SQLite, revalida regras, consome aprovação e grava caso e resultado idempotente. Repetição exata retorna o mesmo protocolo mesmo depois do consumo; outra operação ou outro token com a mesma chave é recusado. Uma restrição única protege contra casos ativos duplicados.
+
+Limite: a identidade do gerente é simulada e o backend é confiável. Quem comprometer ambas as credenciais internas poderá criar aprovações. O mecanismo demonstra separação de capacidades, não substitui identidade corporativa, autorização por carteira ou assinatura de consentimento.
+
+## ADR 5: SQLite persistente e uma instância Go
+
+SQLite atende a baixa concorrência de uma demo local. WAL, busy timeout, transações de escrita imediatas, uma conexão por processo e índice único simplificam consistência. Go usa valores inteiros em centavos e calcula dias corridos a partir da data em São Paulo. O driver SQLite usa CGO; a imagem multi-stage contém compilador apenas no build.
+
+Seed e schema v1 são aplicados juntos e só uma vez. Não reescrever datas ou apagar casos no startup. Para escalar para várias instâncias, revisar pool, migrações, isolamento e estratégia de banco; Postgres seria uma alternativa natural. Não há política de expurgo automática nesta POC.
+
+## ADR 6: interface pequena e local
+
+FastAPI serve HTML/CSS/JS sem framework de frontend. Texto externo é exibido com `textContent`, sem HTML interpretado. Cookie HttpOnly/SameSite, origem exata e token CSRF protegem mutações pelo navegador. A porta é vinculada a loopback; o cookie usa HTTP local e não pretende representar uma implantação pública HTTPS.
+
+Sessões e propostas pendentes estão na memória e expiram. Casos, aprovações e idempotência estão no banco. Reinício da aplicação perde a sessão, mas mantém o protocolo no domínio. Todos os gerentes da demo têm acesso aos clientes fictícios; vínculo cliente/transação não equivale a autorização por carteira.
+
+## ADR 7: offline explícito e falhas visíveis
+
+Offline é a configuração inicial porque a chave não faz parte do repositório. Em online, chave/modelo ausentes bloqueiam inicialização; erros de autenticação, permissão ou requisição OpenAI aparecem como falha de configuração. Indisponibilidade, timeout, recusa ou resposta inválida geram fallback identificado. O E2E e testes unitários não consomem API; a avaliação online é opt-in.
+
+## ADR 8: observabilidade proporcional
+
+Python e Go emitem JSON com eventos e métricas; ID da operação correlaciona consultas e escrita. Logs evitam conteúdo do relato, prompts e segredos. Métricas incluem latência, fonte do briefing, modelo, versão do prompt e tokens quando disponíveis. Não há coleta de traces distribuídos, dashboards ou promessa de latência de produção.
+
+## Evolução fora do escopo
+
+Autenticação corporativa, autorização por carteira, TLS entre serviços, revisão de retenção, rotação de segredos, rate limiting, avaliação com atendentes reais, scan contínuo de dependências e infraestrutura de observabilidade. A avaliação de qualidade real da OpenAI depende da chave, escolha do modelo e revisão humana dos resultados.

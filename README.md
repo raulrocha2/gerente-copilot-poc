@@ -1,80 +1,125 @@
-# Gerente Copilot — POC Itaú Case Técnico
+# Gerente Copilot — POC de atendimento assistido
 
-Agente de IA que apoia o gerente no atendimento a um cliente que contesta uma
-compra no cartão de crédito. O agente prepara o briefing do atendimento,
-verifica a elegibilidade da contestação com regras determinísticas e só abre
-o caso após confirmação humana explícita.
+Copiloto que reúne os fatos de uma compra, verifica regras simuladas de contestação e prepara uma fala para o gerente. O registro exige revisão e confirmação explícita, depois da apresentação dos dados.
 
-> Todos os dados são fictícios. Nenhum dado real de cliente é usado.
+**Todos os dados e regras são fictícios. Não há conexão com sistemas bancários, decisão de fraude ou estorno real.**
 
-## Por que este cenário
+## Executar localmente
 
-Contestação de compra é um atendimento frequente, sensível e com regras
-claras: prazo, status da transação, duplicidade e necessidade de confirmação
-antes de qualquer ação. É o cenário ideal para mostrar a fronteira certa:
+Pré-requisitos: Docker com Compose. Python 3 é usado somente pelo pequeno script de configuração; os runtimes da aplicação estão nas imagens.
 
-- **Código decide** o que envolve dinheiro, regra e risco.
-- **LLM ajuda** onde linguagem ajuda: resumir, explicar e redigir a fala do gerente.
-- **Humano confirma** antes de qualquer escrita.
+```bash
+python3 scripts/setup_env.py
+docker compose up --build -d --wait
+```
+
+Abra **http://localhost:8000**. O setup cria `.env` com dois tokens internos distintos, preserva valores existentes e não imprime segredos. O primeiro uso inicia em `LLM_MODE=offline`, identificado na tela, para validar a infraestrutura sem credenciais.
+
+Também é possível configurar `.env` manualmente a partir de `.env.example`, preenchendo os dois tokens internos com valores aleatórios distintos de ao menos 32 caracteres. Isso elimina a necessidade de Python no host.
+
+### Usar a OpenAI de verdade
+
+Edite apenas no seu `.env` local:
+
+```dotenv
+LLM_MODE=openai
+OPENAI_API_KEY=sua_chave_local
+OPENAI_MODEL=modelo_disponivel_na_sua_conta
+OPENAI_TIMEOUT_SECONDS=60
+```
+
+Escolha um modelo que suporte Responses API e Structured Outputs. Em seguida:
+
+```bash
+docker compose up -d --force-recreate app
+```
+
+O modo online exige chave e modelo não vazios. Credenciais ou modelo inválidos produzem erro visível, sem fingir sucesso. Timeout, indisponibilidade ou resposta rejeitada podem produzir `template-fallback`, com aviso na interface. A chave é fornecida somente ao container Python; não é enviada ao navegador nem copiada para as imagens.
+
+**Uma chamada real à OpenAI foi validada em 18/12/2026 com `gpt-6.1-terra`; a avaliação completa de qualidade continua pendente.** A demo do case deve incluir uma resposta com fonte `openai`; offline/fallback são contingência.
+
+## Usar a POC
+
+1. Selecione Mariana Exemplo e `tx-1002`, descreva a possível duplicidade e clique em **Analisar atendimento**.
+2. Confira cliente, compra, valor, motivo, regras e sugestão de fala. Nenhum caso foi aberto nessa etapa.
+3. Marque a revisão e clique em **Confirmar e registrar solicitação**.
+4. Abra a aba **Protocolos** para ver a tabela de solicitações registradas. Ela mostra protocolo, cliente, compra, motivo, status e data de criação. Filtre por cliente, status ou texto e use **Atualizar lista** para buscar os dados novamente. O filtro inicial **Em aberto** inclui solicitações abertas e em análise. Repetir a confirmação da mesma proposta retorna o mesmo caso.
+5. Teste `tx-1003` (prazo), `tx-1004` (pendente), `tx-1005` (já contestada), `tx-1006` (injection em compra elegível) e `tx-1007` (estornada).
+
+As compras elegíveis deixam de ser elegíveis depois de uma contestação ativa. O seed é criado uma única vez, com datas relativas à criação do banco. Reiniciar containers preserva dados e datas; não renova fixtures automaticamente.
+
+A CLI usa o mesmo serviço de aplicação e pede confirmação **após** imprimir o contexto:
+
+```bash
+docker compose exec app python agent.py --transaction tx-1002
+```
 
 ## Arquitetura
 
-```text
-Gerente (CLI/demo)
-      |
-      v
-Agente Python  ---- deterministic state machine / guardrails / audit log
-      |  MCP over stdio (JSON-RPC 2.0)
-      v
-Servidor MCP em Go ---- tools do domínio + dados fictícios
-      |
-      +-- get_client_profile
-      +-- get_recent_transactions
-      +-- get_card_bill_summary
-      +-- check_dispute_eligibility   (regras determinísticas)
-      +-- open_dispute_case           (escrita, exige confirmação)
-      +-- get_case_status
-
-LLM (Anthropic/OpenAI, opcional) <- apenas resumo e rascunho de fala,
-                                    sempre ancorado nas saídas das tools.
-                                    Sem chave, um template determinístico
-                                    mantém a demo funcionando.
+```mermaid
+flowchart LR
+    G[Gerente no navegador] --> A[Python: FastAPI e workflow]
+    A -->|MCP Streamable HTTP| M[Go: SDK MCP e regras]
+    A -->|HTTPS| O[OpenAI Responses API]
+    M --> D[(SQLite em volume)]
+    A -->|Após confirmação: canal interno autenticado| M
 ```
 
-## Como rodar
+- **Python:** workflow determinístico, UI HTML/CSS/JS, cliente MCP oficial, validação de configuração, sessões locais, CSRF e adaptador OpenAI.
+- **Go:** SDK MCP oficial, sete tools, valores em centavos, dias corridos no fuso de São Paulo, regras simuladas, transações SQLite e schema versionado.
+- **Escrita:** token de aprovação com validade de cinco minutos, vinculado ao conteúdo, sessão e chave idempotente. Aprovação, idempotência e casos são persistidos. O banco impede dois casos ativos para a mesma compra.
+- **LLM:** uma chamada por briefing, no máximo uma repetição transitória dentro do prazo total. Não recebe tools, credenciais internas, nome ou cartão. Fatos numéricos e próximos passos de ação vêm do código.
+- **Rede:** apenas a UI é publicada, em `127.0.0.1:8000`; MCP fica na rede interna. A aplicação tem uma rede adicional para acessar OpenAI. Containers executam sem privilégios e com healthchecks.
 
-Pré-requisitos: Go 1.23+ e Python 3.11+. Sem dependências externas.
+Tools: `get_client_profile`, `get_recent_transactions`, `get_transaction_summary`, `check_dispute_eligibility`, `open_dispute_case`, `get_case_status` e `list_dispute_cases`. O resumo representa as transações disponíveis, não uma fatura.
+
+A aprovação é uma rota interna com credencial diferente da credencial MCP. Não é uma tool oferecida à LLM. A identidade do gerente é simulada: não equivale a autenticação corporativa ou a uma prova criptográfica de consentimento humano.
+
+## Testes e avaliação
 
 ```bash
-# testes
-(cd mcp-server-go && go test ./...)
-python3 -m unittest discover -s agent-python/tests -v
+# Testes isolados, sem chamada OpenAI:
+docker compose --profile test run --build --rm test-go
+docker compose --profile test run --build --rm test-python
 
-# demo completa (3 casos: elegível, inelegível, prompt injection)
-./scripts/run_demo.sh
-
-# caso interativo
-python3 agent-python/agent.py --client cli-001 --transaction tx-1002
+# Teste ponta a ponta + 18 cenários + reinício de app/MCP:
+./scripts/test_e2e.sh
 ```
 
-Para usar LLM de verdade na demo:
+O E2E usa o projeto `itau-copilot-check`, porta 18000 e volume próprio. Ao terminar, remove apenas os containers e volumes desse projeto de teste. Relatórios são salvos em `output/`. Não execute duas instâncias desse script simultaneamente.
+
+Para avaliar OpenAI com dados novos, inicie uma instância separada e execute a avaliação antes de registrar casos. O comando a seguir faz chamadas cobradas à API e exige configuração online:
 
 ```bash
-export ANTHROPIC_API_KEY=...   # ou OPENAI_API_KEY=...
-python3 agent-python/agent.py --client cli-001 --transaction tx-1002 --confirm
+mkdir -p output
+docker compose exec -T app python evaluate.py --live-openai > output/evaluation-openai.json
 ```
 
-A chave nunca é commitada; veja `.env.example`.
+O dataset presume fixtures sem novas contestações. O relatório compara as respostas com o template, registra tokens e latência e deixa revisão semântica humana pendente. Uma resposta em fallback conta como falha na avaliação online. Não confundir 18 cenários offline aprovados com avaliação da qualidade de uma LLM real.
 
-## Decisões e trade-offs
+## Operação e reset
 
-Veja `docs/decisions.md`. Resumo: MCP stdio sem SDK externo (superfície
-mínima, fácil de auditar), dados em memória (foco no fluxo, não em infra),
-regras de elegibilidade no servidor Go (fonte única da verdade do domínio)
-e também validadas no agente (defesa em profundidade).
+```bash
+docker compose ps
+docker compose logs -f app mcp
+docker compose down
+```
 
-## Uso de IA no desenvolvimento
+`down` preserva o banco. Para **apagar somente os dados fictícios desta demo** e recriar as fixtures, execute explicitamente:
 
-Este projeto foi desenvolvido com apoio de assistente de IA, conforme
-permitido no enunciado do case. As decisões de arquitetura, escopo e
-trade-offs estão documentadas em `docs/` para discussão na apresentação.
+```bash
+docker compose down -v
+docker compose up -d --wait
+```
+
+Propostas em revisão e sessões ficam em memória na aplicação (15 minutos e uma hora, respectivamente). Reiniciar a aplicação invalida essas telas: recarregue e prepare novamente. Casos já gravados continuam consultáveis pelo protocolo. Logs contêm eventos, IDs e métricas, não prompts completos, tokens de aprovação ou chaves.
+
+## Documentação
+
+- [Plano e rastreabilidade dos requisitos](docs/plano-poc.md)
+- [Decisões e limitações](docs/decisions.md)
+- [Relatório de validação](docs/validation.md)
+- [Apresentação e demo](docs/presentation.md)
+- [Perguntas para discussão](docs/qa.md)
+
+O uso de assistentes de IA no desenvolvimento está declarado conforme permitido pelo enunciado. A publicação no GitHub e o envio do link não são automatizados por estes scripts.

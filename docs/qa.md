@@ -1,44 +1,27 @@
-# Perguntas prováveis e respostas curtas
+# Perguntas para discussão
 
-**Por que MCP e não uma API REST comum?**
-MCP padroniza descoberta e chamada de tools por agentes, com schema
-explícito. O domínio fica reutilizável por outros agentes/clientes sem
-reescrever integração. REST serviria, mas acopla cada agente ao contrato.
+**Por que MCP?** Padroniza descoberta, contratos e chamadas das capacidades de domínio. A implementação usa SDKs oficiais em Go e Python e valida interoperabilidade no E2E. REST seria suficiente para uma integração convencional, mas MCP é obrigatório no case.
 
-**Por que Go no servidor e Python no agente?**
-Go: binário único, concorrência e latência previsível para o domínio.
-Python: ecossistema de IA e iteração rápida no agente. A fronteira MCP
-deixa cada lado evoluir independente.
+**O agente precisa decidir tudo com LLM?** Não. O enunciado pede fluxos determinísticos. Aqui, código controla consultas, regras, estados e escrita. A LLM resume e sugere linguagem, sob revisão humana.
 
-**E se o LLM alucinar um valor ou prometer reembolso?**
-Ele só recebe fatos estruturados das tools, com instrução de não inventar
-nem prometer. E mesmo que erre o texto, não consegue mudar a decisão:
-elegibilidade e escrita são código, com revalidação no servidor.
+**Por que OpenAI?** É a escolha do autor e é permitida pelo enunciado. O adaptador usa Responses API e saída estruturada. O modelo fica configurável; qualidade e custo precisam ser medidos no modelo realmente usado.
 
-**Como vocês medem qualidade?**
-Na POC: testes determinísticos de regra e fluxo. Em produção: dataset
-dourado de atendimentos, avaliação de grounding/fidelidade, taxa de
-resolução, CSAT, latência p95 e custo por atendimento; A/B de prompt/modelo.
+**Uma saída estruturada impede alucinação?** Não. Ela restringe formato. O código verifica referências e rejeita algumas afirmações inseguras, mas não prova fidelidade semântica. Valores e decisões são exibidos pelo código, e a fala é uma sugestão revisável.
 
-**Latência?**
-Tools locais respondem em <1 ms (audit log mostra). O gargalo é o LLM;
-por isso briefing é uma única chamada, com fallback imediato em falha.
-Em produção: streaming, cache de contexto e modelo menor para tarefas simples.
+**Prompt injection consegue abrir um caso?** Texto não recebe essa capacidade. A LLM não tem tools; a escrita depende do backend e de aprovação específica, validada pelo Go. Isso protege ações, mas não prova que toda fala gerada será segura. Há um caso adversarial elegível para evitar confundir bloqueio por regra com defesa do texto.
 
-**Segurança / LGPD?**
-Dados fictícios, PII mascarada, segredo só por variável de ambiente,
-confirmação humana para escrita e log sem PII. Produção: autenticação,
-escopos por tool, redação pré-LLM, retenção e trilha de auditoria completa.
+**Como funciona confirmação?** Após revisar os dados, a sessão da aplicação confirma a proposta. Um canal interno com credencial distinta gera uma aprovação vinculada ao conteúdo, à sessão e à operação. O servidor Go exige essa aprovação e revalida a elegibilidade.
 
-**Prompt injection?**
-Texto de transação/cliente é dado, nunca instrução. A demo tem um caso
-real disso. Além do prompt de sistema, a proteção forte é arquitetural:
-nenhuma instrução em texto consegue pular regra ou confirmação.
+**E clique duplo ou resposta perdida?** A aplicação serializa confirmações da mesma proposta. O banco guarda o resultado idempotente: retry exato retorna o mesmo protocolo. Chave reaproveitada com conteúdo diferente é conflito; índice único impede duas contestações ativas.
 
-**O que ficou fora e por quê?**
-Persistência, UI web e autenticação: não mudam a tese da POC e consumiriam
-o tempo de validar fluxo, guardrails e qualidade da resposta.
+**O que acontece após reinício?** O banco preserva casos e idempotência. A aplicação perde sessões e propostas pendentes; o gerente recarrega e prepara novamente. Protocolo já gravado continua consultável em uma nova sessão.
 
-**Como isso escala para outros atendimentos?**
-Novas tools no servidor Go + novos estados determinísticos no agente.
-O padrão (regra em código, linguagem no LLM, humano confirma) se repete.
+**Qual é a latência?** Consulte o relatório local, com quantidade de amostras e modo usado. Os números offline não incluem chamada real OpenAI e não representam carga de produção.
+
+**É seguro para dados reais?** O escopo usa apenas dados fictícios e não implementa identidade corporativa nem autorização por carteira. Não foi projetado como produto de produção ou avaliado para uso com dados bancários reais.
+
+**Por que SQLite?** A POC tem uma instância e baixa concorrência. Transações e restrições resolvem persistência e duplicação com pouco custo operacional. A evolução para múltiplas instâncias exige revisar o banco e a estratégia de concorrência.
+
+**Como testar?** Go com `-race`, Python isolado de rede externa, E2E em projeto Compose descartável, dataset de 18 cenários e avaliação OpenAI opt-in. A revisão humana deve avaliar clareza, fidelidade e promessas indevidas.
+
+**O que ficou de fora?** Integrações reais, estorno, decisão de fraude, RAG, múltiplos agentes, filas, Kubernetes, identidade corporativa e observabilidade de produção. O escopo concentra-se em um atendimento completo demonstrável.

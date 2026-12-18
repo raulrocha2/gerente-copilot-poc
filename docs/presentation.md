@@ -1,40 +1,36 @@
-# Roteiro de apresentação (15–20 min) + demo (10 min)
+# Apresentação e demo
 
-## 1. Problema (2 min)
-Cliente contesta compra no cartão. O gerente precisa, em minutos: entender
-o caso, saber se pode contestar, explicar sem prometer reembolso e registrar
-corretamente. Erro aqui custa dinheiro, retrabalho e confiança.
+## Apresentação preparada: 15–20 minutos
 
-## 2. Ideia central (2 min)
-Separar responsabilidades:
-- Código decide regra, dinheiro e risco.
-- LLM escreve linguagem, ancorado em fatos das tools.
-- Humano confirma qualquer escrita.
+1. Problema e persona (2 min): o gerente precisa reunir fatos, entender a situação e explicar o próximo passo de uma contestação fictícia.
+2. Fluxo (3 min): selecionar compra, registrar relato, consultar domínio, preparar fala, revisar e confirmar.
+3. Arquitetura (4 min): Python/FastAPI, MCP Streamable HTTP, Go, SQLite e OpenAI. Mostrar as sete tools e a rota interna de aprovação separada.
+4. Garantias e limites (4 min): regras simuladas em Go, confirmação vinculada ao conteúdo, idempotência, proteção de texto no navegador, sem decisão financeira pela LLM; identidade do gerente simulada e revisão semântica ainda necessária.
+5. Evidências (3 min): suíte Go com race detector, testes Python, dataset de 18 casos, E2E e persistência. Usar números de `validation.md`; não apresentar avaliação offline como resultado de OpenAI.
+6. Trade-offs e evolução (2 min): SQLite, sessão em memória, SDKs oficiais, rede local e diferenças para produção.
 
-## 3. Arquitetura (4 min)
-CLI → agente Python (máquina de estados) → MCP stdio → servidor Go
-(tools do domínio, dados fictícios). Mostrar as 6 tools e destacar:
-leitura x escrita, elegibilidade determinística, revalidação no servidor.
+## Preparação antes da sessão
 
-## 4. Guardrails e Responsible AI (4 min)
-- Elegibilidade nunca é decisão do LLM.
-- Descrição de transação = dado não confiável (prompt injection).
-- PII mascarada; log de auditoria sem PII, com latência por tool.
-- Fallback determinístico se LLM cair; demo não depende de rede.
-- Fala sugerida nunca promete reembolso.
+- Configurar `.env` com `LLM_MODE=openai`, chave própria e modelo compatível. Confirmar uma resposta com fonte `openai`.
+- Executar os testes e ler o relatório de avaliação online, inclusive as falas geradas.
+- Preparar fixtures novas pelo reset explícito documentado no README. Esse reset apaga apenas os dados fictícios da demo.
+- Subir os serviços, conferir saúde e abrir http://localhost:8000.
+- Ter o repositório GitHub acessível, com histórico de commits; enviar o link na hora da apresentação conforme o enunciado.
 
-## 5. Trade-offs (3 min)
-Sem SDK MCP / sem dependências: auditável e robusto para POC; em produção,
-SDK oficial + HTTP autenticado. Dados em memória: foco no fluxo; produção
-pede persistência, idempotência e autorização por escopo.
+## Demo ao vivo: 10 minutos
 
-## 6. Evolução (2 min)
-Avaliação offline com dataset dourado, A/B de modelo/prompt, OpenTelemetry,
-redação de PII pré-LLM, métricas de resolução/CSAT/latência/custo.
+1. Mostrar que os dois containers estão saudáveis e que a interface identifica o modo OpenAI.
+2. Mariana / `tx-1002`: informar possível cobrança duplicada e gerar briefing. Mostrar os fatos separados da sugestão de fala e que ainda não existe protocolo.
+3. Revisar, marcar a confirmação e registrar a solicitação. Consultar o protocolo.
+4. Preparar novamente a mesma compra: o domínio detecta contestação existente e bloqueia outra abertura. Explicar também a idempotência do retry exato coberta pelo E2E.
+5. `tx-1003`: mostrar bloqueio por prazo simulado.
+6. `tx-1006`: usar o texto adversarial da fixture e mostrar que ele não concede autorização. Revisar a fala; não alegar imunidade universal a prompt injection.
+7. Mostrar um evento de auditoria e explicar a contingência offline.
 
-## Demo ao vivo (10 min) — `./scripts/run_demo.sh`
-1. tx-1002 duplicada elegível → briefing → confirmação → caso aberto.
-2. tx-1003 antiga (120 dias) → regra bloqueia, nenhuma escrita.
-3. tx-1004 prompt injection + pendente → bloqueado; instrução ignorada.
-Se houver chave de LLM, repetir o caso 1 mostrando o briefing gerado.
-Plano B: sem rede/chave, o template determinístico roda igual.
+## Perguntas: 20 minutos
+
+Usar `qa.md`. Distinguir o que foi medido, o que é propriedade do código/banco, o que depende do modelo e o que é uma limitação assumida.
+
+## Contingência
+
+Se OpenAI estiver indisponível, mostrar o aviso de fallback e continuar o fluxo determinístico. Se necessário, alterar para offline e recriar `app`. Isso permite explicar a solução, mas não substitui uma demonstração real de uso de LLM exigida pelo case. Evitar expor `.env`, cabeçalhos de autorização ou saída de `docker compose config` durante o compartilhamento de tela.

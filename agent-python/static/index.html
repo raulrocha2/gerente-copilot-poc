@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Gerente Copilot · POC</title><link rel="stylesheet" href="/static/style.css"><script defer src="/static/app.js"></script></head>
+<body>
+<header><a href="/" class="brand">gc<span>.</span></a><div>GERENTE COPILOT <span class="tag">LAB / POC</span></div><span id="mode" class="mode">Conectando…</span></header>
+<main>
+<section id="attendance-intro" class="intro"><p class="eyebrow">ATENDIMENTO ASSISTIDO</p><h1>Entenda a compra.<br><span>Decida com contexto.</span></h1><p>Fatos e regras ao seu lado. Uma sugestão de fala para ajudar.<br>O registro só acontece depois da sua confirmação.</p></section>
+<section id="protocols-intro" class="intro" hidden><p class="eyebrow">ACOMPANHAMENTO</p><h1>Protocolos abertos.<br><span>Informações em um lugar.</span></h1><p>Consulte as solicitações registradas e acompanhe o status de cada uma.</p></section>
+<div class="notice">Ambiente de demonstração · Dados e regras fictícios · Nenhum estorno real</div>
+<nav class="view-tabs" role="tablist" aria-label="Áreas da aplicação"><button id="tab-attendance" class="view-tab" type="button" role="tab" aria-controls="attendance-view" aria-selected="true">Atendimento</button><button id="tab-protocols" class="view-tab" type="button" role="tab" aria-controls="protocols-view" aria-selected="false">Protocolos</button></nav>
+<div id="attendance-view" role="tabpanel" aria-labelledby="tab-attendance">
+<div class="layout">
+<section class="panel"><div class="section-title"><span class="step">01</span><h2>Preparar atendimento</h2></div>
+<form id="prepare-form">
+<label for="client">Cliente</label><select id="client" required></select>
+<label for="transaction">Compra em análise</label><select id="transaction" required></select>
+<label for="reason">O que o cliente relatou?</label><textarea id="reason" minlength="3" maxlength="280" rows="4" required>Identifiquei duas cobranças iguais e gostaria de verificar uma possível duplicidade.</textarea>
+<p class="hint">Até 280 caracteres. Use apenas informações fictícias.</p>
+<button id="prepare" type="submit">Analisar atendimento <span>→</span></button></form>
+</section>
+<section class="panel result"><div class="section-title"><span class="step">02</span><h2>Revisar e decidir</h2></div>
+<div id="empty"><div class="empty-icon">↗</div><h3>O contexto vem primeiro.</h3><p>Escolha uma compra e conte o relato para reunir fatos, verificar as regras e preparar o atendimento.</p></div>
+<div id="result" hidden>
+<div class="status-row"><span id="status" class="badge"></span><small id="source"></small></div>
+<h3>Fatos da compra</h3><dl id="facts"></dl><p id="summary" class="hint"></p><ul id="rules"></ul>
+<div class="brief"><p class="eyebrow">SUGESTÃO PARA REVISÃO · ANTES DO REGISTRO</p><h3 id="brief-summary"></h3><p id="speech"></p><p id="warning" class="warning" hidden></p></div>
+<div id="approval" hidden><h3>Registrar solicitação de análise</h3><p>Você vai abrir uma contestação para a compra acima, com o motivo informado. Isso não garante reembolso.</p><label class="check"><input type="checkbox" id="reviewed"> Revisei cliente, compra, motivo e efeito da operação.</label><button id="confirm" disabled>Confirmar e registrar solicitação</button></div>
+<div id="receipt" class="receipt" hidden></div><p id="operation" class="hint"></p>
+</div>
+</section></div>
+<p id="feedback" role="status" aria-live="polite"></p>
+</div>
+<section id="protocols-view" role="tabpanel" aria-labelledby="tab-protocols" hidden>
+<div class="panel protocols-panel"><div class="protocols-heading"><div><h2>Protocolos de contestação</h2><p class="hint">Solicitações registradas após a confirmação do atendimento.</p></div><button id="refresh-protocols" class="secondary" type="button">Atualizar lista</button></div>
+<div class="protocol-filters"><div><label for="protocol-client">Cliente</label><select id="protocol-client"><option value="">Todos os clientes</option></select></div><div><label for="protocol-status">Status</label><select id="protocol-status"><option value="active">Em aberto</option><option value="open">Aberta</option><option value="under_review">Em análise</option><option value="all">Todos</option></select></div><div><label for="protocol-search">Buscar protocolo, compra ou motivo</label><input id="protocol-search" type="search" placeholder="Digite para filtrar"></div></div>
+<p id="protocol-count" class="hint" role="status" aria-live="polite"></p><p id="protocol-error" class="warning" role="alert" hidden></p>
+<div class="protocol-table-wrap"><table class="protocol-table"><caption class="sr-only">Protocolos de contestação</caption><thead><tr><th scope="col">Protocolo</th><th scope="col">Cliente</th><th scope="col">Compra</th><th scope="col">Motivo</th><th scope="col">Status</th><th scope="col">Criado em</th></tr></thead><tbody id="protocol-rows"></tbody></table></div>
+</div></section>
+<footer>Regras verificadas em código. Linguagem assistida por IA. Decisão supervisionada pelo gerente.<br>Identidade de gerente simulada; uso local de demonstração.</footer>
+</main>
+</body></html>

@@ -3,3 +3,9 @@ __pycache__/
 *.pyc
 bin/
 audit.log
+.DS_Store
+.venv/
+*.db
+*.db-shm
+*.db-wal
+output/
