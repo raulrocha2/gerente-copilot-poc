@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, patch
 import httpx
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from config import Settings
-from llm import Briefing, BriefingService, CardBriefing, LLMConfigurationError, facts_for_llm, validate_briefing, card_facts_for_llm, validate_card_briefing
+from llm import Briefing, BriefingService, CardBriefing, ChatAnswer, LLMConfigurationError, facts_for_llm, validate_briefing, card_facts_for_llm, validate_card_briefing
 from openai import AuthenticationError, RateLimitError
 
 CTX = {"client": {"name": "Não enviar", "masked_card": "**** 4242"},
@@ -99,7 +99,8 @@ class LLMTests(unittest.IsolatedAsyncioTestCase):
     def test_card_briefing_selects_catalog_product_from_history(self):
         ranking = {'profile': {'client': {'name':'Fernanda Lima'}, 'total_spend_cents':100000, 'international_spend_cents':80000,
                                'travel_spend_cents':0, 'settled_count':12, 'categories':[]},
-                   'recommended_id':'global-cashback',
+                   'recommended_id':'global-cashback', 'current_card_id':'essencial',
+                   'current_net_benefit_cents':100, 'estimated_gain_cents':900,
                    'cards':[{'product':{'id':'global-cashback','name':'Global Cashback','kind':'cashback',
                                         'annual_fee_cents':36000,'benefit':'Cashback internacional'}, 'net_benefit_cents':1000},
                             {'product':{'id':'essencial','name':'Essencial','kind':'cashback',
@@ -112,7 +113,8 @@ class LLMTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(validate_card_briefing(briefing, facts), briefing.model_dump())
         briefing.recommended_id = 'essencial'
         briefing.explanation = 'Essencial oferece uma alternativa sem anuidade para os gastos observados.'
-        self.assertEqual(validate_card_briefing(briefing, facts), briefing.model_dump())
+        with self.assertRaisesRegex(ValueError, 'recommendation_mismatch'):
+            validate_card_briefing(briefing, facts)
         briefing.recommended_id = 'fora-do-catalogo'
         with self.assertRaisesRegex(ValueError, 'invalid_recommendation'):
             validate_card_briefing(briefing, facts)
@@ -120,18 +122,36 @@ class LLMTests(unittest.IsolatedAsyncioTestCase):
     async def test_openai_can_select_a_catalog_card(self):
         ranking = {'profile': {'total_spend_cents':100000, 'international_spend_cents':80000,
                                'travel_spend_cents':0, 'settled_count':12, 'categories':[]},
-                   'recommended_id':'global-cashback',
+                   'recommended_id':'global-cashback', 'current_card_id':'essencial',
+                   'current_net_benefit_cents':100, 'estimated_gain_cents':900,
                    'cards':[{'product':{'id':'global-cashback','name':'Global Cashback','kind':'cashback',
                                         'annual_fee_cents':36000,'benefit':'Cashback internacional'}, 'net_benefit_cents':1000},
                             {'product':{'id':'essencial','name':'Essencial','kind':'cashback',
                                         'annual_fee_cents':0,'benefit':'Sem anuidade'}, 'net_benefit_cents':100}]}
-        selected = CardBriefing(recommended_id='essencial', explanation='Essencial oferece retorno sem anuidade para o histórico observado.',
+        selected = CardBriefing(recommended_id='global-cashback', explanation='Global Cashback oferece retorno para as compras internacionais observadas.',
                                 caveat='O resultado depende do histórico observado.', fact_references=['profile.total_spend_cents', 'cards'])
         service, client = self.service(selected)
         result = await service.generate_card(ranking, 'test')
         self.assertEqual(result.source, 'openai')
-        self.assertEqual(result.content['recommended_id'], 'essencial')
+        self.assertEqual(result.content['recommended_id'], 'global-cashback')
         sent = client.responses.parse.call_args.kwargs['input']
         self.assertIn('global-cashback', sent)
         self.assertIn('essencial', sent)
         self.assertNotIn('preference', sent)
+
+    async def test_chat_uses_current_context_without_openai_storage(self):
+        answer = ChatAnswer(answer='O cartão atual é Essencial.', sources=['cards'])
+        service, client = self.service(answer)
+        context = {'current_card_id':'essencial', 'cards':[{'product':{'id':'essencial','name':'Essencial'}}]}
+        result = await service.generate_chat(context, [{'question':'Qual o cartão?', 'answer':'Essencial.', 'sources':['cards']}],
+                                             'Qual é o cartão atual?', 'test')
+        self.assertEqual(result['answer'], answer.answer)
+        sent = client.responses.parse.call_args.kwargs
+        self.assertFalse(sent['store'])
+        self.assertIn('current_card_id', sent['input'])
+        self.assertIn('Qual o cartão?', sent['input'])
+
+    async def test_chat_rejects_unknown_source(self):
+        service, _ = self.service(ChatAnswer(answer='Resposta.', sources=['invented']))
+        with self.assertRaises(LLMConfigurationError):
+            await service.generate_chat({}, [], 'Pergunta?', 'test')

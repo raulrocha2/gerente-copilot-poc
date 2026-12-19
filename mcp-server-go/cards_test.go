@@ -9,17 +9,27 @@ import (
 func TestCardRecommendationsAndHistory(t *testing.T) {
 	s := fixedStore(t)
 	clients, err := s.ListCardClients()
-	if err != nil || len(clients) != 3 {
+	if err != nil || len(clients) != 5 {
 		t.Fatalf("clients: %v %v", clients, err)
 	}
 	expected := map[string]string{"cli-101": "global-cashback", "cli-102": "viajante-milhas", "cli-103": "essencial"}
+	current := map[string]string{"cli-001": "essencial", "cli-002": "essencial", "cli-101": "essencial", "cli-102": "cotidiano-cashback", "cli-103": "essencial"}
 	for _, client := range clients {
 		ranking, err := s.RankCards(client.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if ranking.RecommendedID != expected[client.ID] {
+		if client.CurrentCardID != current[client.ID] || ranking.CurrentCardID != client.CurrentCardID {
+			t.Fatalf("current card for %s: %+v", client.ID, client)
+		}
+		if want, ok := expected[client.ID]; ok && ranking.RecommendedID != want {
 			t.Fatalf("%s: got %s want %s", client.ID, ranking.RecommendedID, expected[client.ID])
+		}
+		if client.ID == "cli-103" && ranking.EstimatedGainCents != 0 {
+			t.Fatal("no gain should be shown when keeping the current card")
+		}
+		if (client.ID == "cli-101" || client.ID == "cli-102") && ranking.EstimatedGainCents <= 0 {
+			t.Fatal("card change must have positive estimated gain")
 		}
 		if ranking.Profile.SettledCount == 0 || len(ranking.Profile.Monthly) != 12 || len(ranking.Cards) != 4 {
 			t.Fatalf("incomplete profile: %+v", ranking.Profile)
@@ -61,6 +71,21 @@ func TestCardMigrationPreservesCases(t *testing.T) {
 	page, err := s.ListCardEvents("cli-101", 20, 0, "", "")
 	if err != nil || page["total"] != 144 {
 		t.Fatalf("migration duplicated data: %v %v", page, err)
+	}
+	for _, id := range []string{"cli-001", "cli-002", "cli-101", "cli-102", "cli-103"} {
+		if _, err := s.GetClient(id); err != nil {
+			t.Fatalf("missing unified client %s: %v", id, err)
+		}
+		page, err := s.ListCardEvents(id, 20, 0, "", "")
+		if err != nil || page["total"] != 144 {
+			t.Fatalf("unified history %s: %v %v", id, page, err)
+		}
+	}
+	for id, txid := range map[string]string{"cli-101": "tx-3001", "cli-102": "tx-4001", "cli-103": "tx-5001"} {
+		txs, err := s.RecentTransactions(id, 50)
+		if err != nil || len(txs) != 1 || txs[0].ID != txid {
+			t.Fatalf("unified transactions %s: %v %v", id, txs, err)
+		}
 	}
 }
 

@@ -9,8 +9,9 @@ import (
 )
 
 type CardClient struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	CurrentCardID string `json:"current_card_id"`
 }
 
 type CardEvent struct {
@@ -60,15 +61,18 @@ type CardScore struct {
 }
 
 type CardRanking struct {
-	Profile       CardProfile `json:"profile"`
-	Cards         []CardScore `json:"cards"`
-	RecommendedID string      `json:"recommended_id"`
+	Profile                CardProfile `json:"profile"`
+	Cards                  []CardScore `json:"cards"`
+	CurrentCardID          string      `json:"current_card_id"`
+	CurrentNetBenefitCents int64       `json:"current_net_benefit_cents"`
+	EstimatedGainCents     int64       `json:"estimated_gain_cents"`
+	RecommendedID          string      `json:"recommended_id"`
 }
 
 var cardClients = []CardClient{
-	{"cli-101", "Fernanda Lima"},
-	{"cli-102", "Ricardo Nogueira"},
-	{"cli-103", "Beatriz Oliveira"},
+	{"cli-101", "Fernanda Lima", "essencial"},
+	{"cli-102", "Ricardo Nogueira", "cotidiano-cashback"},
+	{"cli-103", "Beatriz Oliveira", "essencial"},
 }
 
 var cardProducts = []CardProduct{
@@ -157,6 +161,14 @@ func cardEventFor(clientID string, month time.Time, n int) CardEvent {
 		}
 	case "cli-103":
 		e.Category, e.Merchant, e.AmountCents = "everyday", "Mercado Central", int64(6500+n*500)
+	case "cli-001":
+		if n < 7 {
+			e.Category, e.Merchant, e.AmountCents = "online", "Loja Aurora Online", int64(14000+n*1300)
+		} else {
+			e.Category, e.Merchant, e.AmountCents = "everyday", "Mercado Central", int64(9000+n*500)
+		}
+	case "cli-002":
+		e.Category, e.Merchant, e.AmountCents = "everyday", "Mercado Central", int64(7000+n*450)
 	}
 	if n == 10 && month.Month()%3 == 0 {
 		e.Status = "refunded"
@@ -300,7 +312,7 @@ func (s *Store) RankCards(clientID string) (CardRanking, error) {
 	if err != nil {
 		return CardRanking{}, err
 	}
-	r := CardRanking{Profile: p, Cards: []CardScore{}}
+	r := CardRanking{Profile: p, Cards: []CardScore{}, CurrentCardID: p.Client.CurrentCardID}
 	for _, product := range cardProducts {
 		score := CardScore{Product: product}
 		for _, e := range p.Events {
@@ -341,10 +353,26 @@ func (s *Store) RankCards(clientID string) (CardRanking, error) {
 		}
 		return a.Product.ID < b.Product.ID
 	})
+	currentFound := false
+	for _, score := range r.Cards {
+		if score.Product.ID == r.CurrentCardID {
+			r.CurrentNetBenefitCents = score.NetBenefitCents
+			currentFound = true
+			break
+		}
+	}
+	if !currentFound {
+		return CardRanking{}, fmt.Errorf("cartão atual fora do catálogo")
+	}
 	if p.SettledCount > 0 {
 		for _, score := range r.Cards {
 			if score.NetBenefitCents > 0 {
-				r.RecommendedID = score.Product.ID
+				if score.NetBenefitCents > r.CurrentNetBenefitCents {
+					r.RecommendedID = score.Product.ID
+					r.EstimatedGainCents = score.NetBenefitCents - r.CurrentNetBenefitCents
+				} else {
+					r.RecommendedID = r.CurrentCardID
+				}
 				break
 			}
 		}

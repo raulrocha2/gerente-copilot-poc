@@ -3,11 +3,11 @@
 ## Fluxo principal: recomendação de cartões
 
 1. Abrir a aba **Recomendação**. Explicar que o Go consolida 12 meses de compras liquidadas, distingue país da compra de categoria de viagem e calcula o retorno anual estimado de quatro cartões.
-2. Selecionar **Fernanda Lima**. Conferir gasto internacional, gráfico mensal e compras filtradas por categoria. Esperado: **Global Cashback**.
-3. Selecionar **Ricardo Nogueira**. Conferir passagens e hospedagens, inclusive nacionais. Esperado: **Viajante Milhas**.
-4. Selecionar **Beatriz Oliveira**. Esperado: **Essencial**, com benefício líquido positivo sem anuidade.
-5. Mostrar que a OpenAI escolhe um produto do catálogo e explica o motivo com base nos agregados calculados pelo Go, com fonte `openai` quando a chamada é aceita. Os valores são calculados pelo Go, e a resposta da IA não define elegibilidade de crédito. O comparativo usa R$ 0,01 por ponto como premissa documentada.
-6. Abrir **Contestação** e **Protocolos** como segundo exemplo de atendimento sobre a mesma arquitetura.
+2. Selecionar **Fernanda Lima**. Conferir gasto internacional, gráfico mensal e compras filtradas por categoria. Mostrar **Essencial** como cartão atual, **Global Cashback** como sugestão e o ganho anual estimado.
+3. Selecionar **Ricardo Nogueira**. Conferir passagens e hospedagens, inclusive nacionais. Mostrar a troca de **Cotidiano Cashback** para **Viajante Milhas** e o ganho estimado.
+4. Selecionar **Beatriz Oliveira**. Mostrar que **Essencial** já é o cartão atual e que a indicação é mantê-lo.
+5. Mostrar que a OpenAI explica a indicação de manter ou trocar validada pelos cálculos do Go, com fonte `openai` quando a chamada é aceita. Os valores são calculados pelo Go, e a resposta da IA não define elegibilidade de crédito. O comparativo usa R$ 0,01 por ponto como premissa documentada.
+6. Abrir **Chat**, perguntar pelo cartão atual de Beatriz, trocar para Fernanda e perguntar pelo motivo da troca. Voltar a Beatriz para mostrar a memória separada. Depois abrir **Contestação** e **Protocolos**.
 
 Os dados e produtos foram gerados para o projeto. A interface foi redigida como atendimento; a apresentação deve esclarecer verbalmente a origem dos dados e que não há integração bancária ou contratação.
 

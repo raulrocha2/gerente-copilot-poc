@@ -1,6 +1,6 @@
 # Gerente Copilot — recomendação de cartões e atendimento assistido
 
-Copiloto que compara cartões com o histórico de compras de um cliente e prepara uma explicação para o gerente. A contestação de compras continua como segundo fluxo: reúne fatos, verifica regras e só registra a solicitação após revisão e confirmação.
+Copiloto que compara o cartão atual com alternativas a partir do histórico de compras, explica se vale trocar e permite perguntas contextualizadas por cliente. A contestação de compras continua como segundo fluxo: reúne fatos, verifica regras e só registra a solicitação após revisão e confirmação.
 
 **Os dados, produtos e condições comerciais são gerados para esta demonstração. Não há conexão com sistemas bancários, contratação de cartão, decisão de crédito ou estorno real.** A interface usa linguagem de atendimento; esta documentação registra a origem dos dados e as premissas do cálculo.
 
@@ -40,12 +40,18 @@ O modo online exige chave e modelo não vazios. Credenciais ou modelo inválidos
 
 ## Recomendação de cartões
 
-1. Na aba **Recomendação**, selecione Fernanda Lima e clique em **Sugerir cartão**: o cartão destacado deve ser **Global Cashback**, sustentado pelo gasto internacional.
-2. Selecione Ricardo Nogueira: **Viajante Milhas** deve liderar, com gastos em passagens e hospedagem apresentados separadamente das compras internacionais.
-3. Selecione Beatriz Oliveira: o destaque esperado é **Essencial**, pelo retorno líquido positivo sem anuidade para seu padrão de gastos.
+1. Na aba **Recomendação**, selecione Fernanda Lima e clique em **Sugerir cartão**: o cartão atual é **Essencial** e a sugestão é **Global Cashback**, sustentada pelo gasto internacional e pelo ganho líquido estimado.
+2. Selecione Ricardo Nogueira: o cartão atual é **Cotidiano Cashback** e a sugestão é **Viajante Milhas**, com gastos em passagens e hospedagem apresentados separadamente das compras internacionais.
+3. Selecione Beatriz Oliveira: o cartão atual é **Essencial** e a indicação é **mantê-lo**, pois nenhuma troca apresenta ganho líquido estimado.
 4. Compare retorno, anuidade e benefício líquido anual estimado de quatro cartões. Use mês, categoria e paginação para consultar o histórico de 12 meses.
 
-O Go calcula os agregados e a ordem dos produtos apenas com compras liquidadas. Benefício líquido = cashback + valor de referência dos pontos − anuidade. A referência adotada é de **R$ 0,01 por ponto**; não inclui impostos, câmbio ou condições externas. A OpenAI recebe o perfil agregado e os quatro produtos com seus retornos calculados, escolhe um produto do catálogo e explica a relação com o histórico. A resposta é validada; se for inválida ou indisponível, o Go fornece a indicação de contingência. A recomendação não abre proposta nem determina elegibilidade de crédito.
+O Go calcula os agregados e a ordem dos produtos apenas com compras liquidadas. Benefício líquido = cashback + valor de referência dos pontos − anuidade. A referência adotada é de **R$ 0,01 por ponto**; não inclui impostos, câmbio ou condições externas. A OpenAI recebe o cartão atual, o perfil agregado, os quatro produtos e a comparação calculada, e explica a indicação de manter ou trocar. O Python valida que a resposta coincide com a escolha calculada no Go; se for inválida ou indisponível, mostra uma explicação determinística identificada. A recomendação não abre proposta nem determina elegibilidade de crédito.
+
+## Chat por cliente
+
+Na aba **Chat**, selecione um dos cinco clientes e pergunte, por exemplo, “Qual é o cartão atual e por que valeria trocar?” ou “Quais protocolos estão abertos?”. O Python consulta dados atualizados no MCP para cada resposta: perfil agregado e cartões, compras disponíveis para contestação e protocolos. As 144 compras individuais do histórico anual não são enviadas à OpenAI.
+
+A conversa guarda as últimas oito perguntas e respostas por cliente durante a sessão de uma hora. A memória fica apenas no processo Python e se perde ao reiniciar a aplicação. As chamadas usam `store=False`. O botão **Limpar conversa** apaga o histórico daquele cliente na sessão atual. Em modo offline ou falha da OpenAI, o chat mostra o erro e não acrescenta uma resposta à memória. O chat não registra contestação nem altera cartão.
 
 ## Contestação e protocolos
 

@@ -225,7 +225,7 @@ func TestPersistenceAndSeed(t *testing.T) {
 	}
 	var count int
 	s.db.QueryRow("SELECT count(*) FROM transactions").Scan(&count)
-	if count != 8 {
+	if count != 11 {
 		t.Fatalf("seed duplicated: %d", count)
 	}
 }

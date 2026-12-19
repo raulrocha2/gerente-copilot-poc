@@ -22,6 +22,29 @@ class Agent:
         briefing = await self.llm.generate_card(ranking, op)
         return {"ranking": ranking, "briefing": asdict(briefing)}
 
+    async def chat_reply(self, client_id, question, history):
+        op = secrets.token_hex(16)
+        async with self.connector(self.settings, op) as client:
+            profile = await client.call_tool("get_client_profile", {"client_id": client_id})
+            ranking = await client.call_tool("rank_card_recommendations", {"client_id": client_id})
+            transactions = await client.call_tool("get_recent_transactions", {"client_id": client_id, "limit": 50})
+            summary = await client.call_tool("get_transaction_summary", {"client_id": client_id})
+            cases = await client.call_tool("list_dispute_cases", {"client_id": client_id})
+        context = {"profile": {"name": profile["name"], "segment": profile["segment"]},
+                   "spending": ranking["profile"], "cards": ranking["cards"],
+                   "current_card_id": ranking["current_card_id"],
+                   "recommended_id": ranking["recommended_id"],
+                   "estimated_gain_cents": ranking["estimated_gain_cents"],
+                   "transactions": transactions["transactions"], "transaction_summary": summary,
+                   "cases": cases["cases"]}
+        context["spending"] = {key: context["spending"][key] for key in
+                               ("period_start", "period_end", "settled_count", "total_spend_cents",
+                                "international_spend_cents", "travel_spend_cents", "monthly", "categories")}
+        context["transactions"] = [{key: item[key] for key in
+                                    ("id", "date", "merchant", "description", "amount_cents", "status")}
+                                   for item in context["transactions"]]
+        return await self.llm.generate_chat(context, history, question, op)
+
     async def prepare(self, client_id, transaction_id, reason, session_id):
         reason = reason.strip()
         if not 3 <= len(reason) <= 280:

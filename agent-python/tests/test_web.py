@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from agent import Agent
 from config import Settings
 from web import create_app
+from llm import LLMConfigurationError
 
 
 class WebTests(unittest.TestCase):
@@ -56,7 +57,36 @@ class WebTests(unittest.TestCase):
         body = {'client_id': 'cli-101'}
         self.assertEqual(self.client.post('/api/card-recommendations', json=body).status_code, 403)
         self.assertEqual(self.client.post('/api/card-recommendations', json={**body, 'preference':'cashback'}, headers=self.headers).status_code, 422)
-        self.assertEqual(self.client.post('/api/card-recommendations', json={'client_id':'cli-999'}, headers=self.headers).status_code, 422)
+        self.assertEqual(self.client.post('/api/card-recommendations', json={'client_id':'invalid'}, headers=self.headers).status_code, 422)
         self.agent.recommend_card.return_value = {'ranking': {}, 'briefing': {}}
         self.assertEqual(self.client.post('/api/card-recommendations', json=body, headers=self.headers).status_code, 200)
         self.agent.recommend_card.assert_awaited_once_with('cli-101')
+
+    def test_chat_is_separate_by_client_and_session_and_can_be_cleared(self):
+        self.agent.chat_reply.return_value = {'answer':'O cartão atual é Essencial.', 'sources':['cards']}
+        url = '/api/chat/cli-101/messages'
+        self.assertEqual(self.client.post(url, json={'question':'Qual é o cartão atual?'}).status_code, 403)
+        self.assertEqual(self.client.post(url, json={'question':'x'}, headers=self.headers).status_code, 422)
+        sent = self.client.post(url, json={'question':'Qual é o cartão atual?'}, headers=self.headers)
+        self.assertEqual(sent.status_code, 200)
+        self.assertEqual(len(self.client.get('/api/chat/cli-101').json()['messages']), 1)
+        self.assertEqual(self.client.get('/api/chat/cli-102').json()['messages'], [])
+        self.client.cookies.clear()
+        new_csrf = self.client.get('/api/bootstrap').json()['csrf']
+        self.assertEqual(self.client.get('/api/chat/cli-101').json()['messages'], [])
+        self.assertEqual(self.client.delete('/api/chat/cli-101', headers={'Origin':'http://testserver','X-CSRF-Token':new_csrf}).status_code, 200)
+
+    def test_chat_keeps_only_eight_successful_turns(self):
+        self.agent.chat_reply.return_value = {'answer':'Resposta.', 'sources':['cards']}
+        for n in range(9):
+            response = self.client.post('/api/chat/cli-101/messages', json={'question':f'Pergunta {n}'}, headers=self.headers)
+            self.assertEqual(response.status_code, 200)
+        messages = self.client.get('/api/chat/cli-101').json()['messages']
+        self.assertEqual(len(messages), 8)
+        self.assertEqual(messages[0]['question'], 'Pergunta 1')
+
+    def test_chat_failure_does_not_enter_memory(self):
+        self.agent.chat_reply.side_effect = LLMConfigurationError('Chat indisponível')
+        response = self.client.post('/api/chat/cli-101/messages', json={'question':'Qual cartão atual?'}, headers=self.headers)
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(self.client.get('/api/chat/cli-101').json()['messages'], [])

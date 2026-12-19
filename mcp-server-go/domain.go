@@ -148,6 +148,9 @@ func (s *Store) migrate() error {
 	if err := s.migrateCards(tx); err != nil {
 		return err
 	}
+	if err := s.migrateUnifiedClients(tx); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 func brazil() *time.Location {

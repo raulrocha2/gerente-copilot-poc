@@ -33,7 +33,12 @@ class Confirmation(BaseModel):
 
 class CardRecommendationRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    client_id: str = Field(pattern=r"^cli-10[1-3]$")
+    client_id: str = Field(pattern=r"^cli-\d{3}$")
+
+
+class ChatQuestion(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    question: str = Field(min_length=2, max_length=500)
 
 
 def create_app(settings=None, agent_override=None):
@@ -128,9 +133,9 @@ def create_app(settings=None, agent_override=None):
             if len(sessions) >= 1000:
                 raise HTTPException(503, "Limite de sessões atingido")
             sid = secrets.token_hex(32)
-            sessions[sid] = {"csrf": secrets.token_hex(32), "expires": time.monotonic()+3600}
-        response = JSONResponse({"csrf": sessions[sid]["csrf"], "llm_mode": request.app.state.settings.mode,
-            "clients": [{"id": "cli-001", "name": "Mariana Costa"}, {"id": "cli-002", "name": "Carlos Almeida"}]})
+            sessions[sid] = {"csrf": secrets.token_hex(32), "expires": time.monotonic()+3600,
+                             "chats": {}, "chat_locks": {}}
+        response = JSONResponse({"csrf": sessions[sid]["csrf"], "llm_mode": request.app.state.settings.mode})
         response.set_cookie("copilot_session", sid, httponly=True, samesite="strict", max_age=3600)
         return response
 
@@ -158,6 +163,32 @@ def create_app(settings=None, agent_override=None):
     async def card_recommendations(body: CardRecommendationRequest, request: Request):
         session(request, write=True)
         return await request.app.state.agent.recommend_card(body.client_id)
+
+    @app.get("/api/chat/{client_id}")
+    async def chat_history(client_id: str, request: Request):
+        _, info = session(request)
+        return {"messages": info["chats"].get(client_id, [])}
+
+    @app.post("/api/chat/{client_id}/messages")
+    async def chat_message(client_id: str, body: ChatQuestion, request: Request):
+        _, info = session(request, write=True)
+        if not client_id.startswith("cli-") or len(client_id) != 7 or not client_id[4:].isdigit():
+            raise HTTPException(422, "Cliente inválido")
+        lock = info["chat_locks"].setdefault(client_id, asyncio.Lock())
+        async with lock:
+            history = info["chats"].get(client_id, [])
+            reply = await request.app.state.agent.chat_reply(client_id, body.question, history)
+            entry = {"question": body.question, "answer": reply["answer"], "sources": reply["sources"]}
+            info["chats"][client_id] = (history + [entry])[-8:]
+            return {"message": entry, "messages": info["chats"][client_id]}
+
+    @app.delete("/api/chat/{client_id}")
+    async def clear_chat(client_id: str, request: Request):
+        _, info = session(request, write=True)
+        lock = info["chat_locks"].setdefault(client_id, asyncio.Lock())
+        async with lock:
+            info["chats"].pop(client_id, None)
+        return {"messages": []}
 
     @app.post("/api/prepare")
     async def prepare(body: Preparation, request: Request):
