@@ -42,8 +42,7 @@ type CardHistoryArgs struct {
 	Month    string `json:"month"`
 }
 type CardRankingArgs struct {
-	ClientID   string `json:"client_id"`
-	Preference string `json:"preference"`
+	ClientID string `json:"client_id"`
 }
 
 func register[I any, O any](server *mcp.Server, name, desc string, fn func(I) (O, error)) {
@@ -79,8 +78,8 @@ func makeMCP(s *Store) *mcp.Server {
 	register(server, "get_card_spending_profile", "Consolida os gastos dos últimos doze meses.", func(a ClientArgs) (CardProfile, error) {
 		return s.CardSpendingProfile(a.ClientID)
 	})
-	register(server, "rank_card_recommendations", "Calcula benefícios e classifica cartões conforme o histórico e a preferência.", func(a CardRankingArgs) (CardRanking, error) {
-		return s.RankCards(a.ClientID, a.Preference)
+	register(server, "rank_card_recommendations", "Calcula benefícios e classifica cartões conforme o histórico de compras.", func(a CardRankingArgs) (CardRanking, error) {
+		return s.RankCards(a.ClientID)
 	})
 	return server
 }

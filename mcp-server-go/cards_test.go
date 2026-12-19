@@ -14,7 +14,7 @@ func TestCardRecommendationsAndHistory(t *testing.T) {
 	}
 	expected := map[string]string{"cli-101": "global-cashback", "cli-102": "viajante-milhas", "cli-103": "essencial"}
 	for _, client := range clients {
-		ranking, err := s.RankCards(client.ID, client.Preference)
+		ranking, err := s.RankCards(client.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -31,9 +31,6 @@ func TestCardRecommendationsAndHistory(t *testing.T) {
 		if ranking.Profile.SettledCount >= 144 {
 			t.Fatal("pending/refunded events were included")
 		}
-	}
-	if _, err := s.RankCards("cli-101", "unknown"); err == nil {
-		t.Fatal("invalid preference accepted")
 	}
 	if _, err := s.ListCardEvents("cli-101", 20, 0, "unknown", ""); err == nil {
 		t.Fatal("invalid category accepted")
@@ -67,17 +64,13 @@ func TestCardMigrationPreservesCases(t *testing.T) {
 	}
 }
 
-func TestCardRankingRespectsPreferenceAndMissingHistory(t *testing.T) {
+func TestCardRankingWithoutHistory(t *testing.T) {
 	s := fixedStore(t)
 	defer s.db.Close()
-	ranking, err := s.RankCards("cli-101", "no_fee")
-	if err != nil || ranking.RecommendedID != "essencial" {
-		t.Fatalf("no-fee preference: %s %v", ranking.RecommendedID, err)
-	}
 	if _, err := s.db.Exec("DELETE FROM card_events WHERE client_id=?", "cli-101"); err != nil {
 		t.Fatal(err)
 	}
-	ranking, err = s.RankCards("cli-101", "cashback")
+	ranking, err := s.RankCards("cli-101")
 	if err != nil || ranking.RecommendedID != "" || ranking.Profile.SettledCount != 0 {
 		t.Fatalf("missing history should not recommend: %+v %v", ranking, err)
 	}

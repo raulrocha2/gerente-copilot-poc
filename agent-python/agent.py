@@ -15,11 +15,10 @@ class Agent:
     def __init__(self, settings, llm, connector=connect, approver=approve):
         self.settings, self.llm, self.connector, self.approver = settings, llm, connector, approver
 
-    async def recommend_card(self, client_id, preference):
+    async def recommend_card(self, client_id):
         op = secrets.token_hex(16)
         async with self.connector(self.settings, op) as client:
-            ranking = await client.call_tool("rank_card_recommendations", {
-                "client_id": client_id, "preference": preference})
+            ranking = await client.call_tool("rank_card_recommendations", {"client_id": client_id})
         briefing = await self.llm.generate_card(ranking, op)
         return {"ranking": ranking, "briefing": asdict(briefing)}
 

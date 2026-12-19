@@ -52,10 +52,11 @@ class WebTests(unittest.TestCase):
         r = self.client.post('/api/prepare', content='x'*5000, headers=self.headers)
         self.assertEqual(r.status_code, 413)
 
-    def test_card_recommendation_requires_valid_session_and_preference(self):
-        body = {'client_id': 'cli-101', 'preference': 'cashback'}
+    def test_card_recommendation_requires_valid_session_and_client(self):
+        body = {'client_id': 'cli-101'}
         self.assertEqual(self.client.post('/api/card-recommendations', json=body).status_code, 403)
-        self.assertEqual(self.client.post('/api/card-recommendations', json={**body, 'preference':'invalid'}, headers=self.headers).status_code, 422)
+        self.assertEqual(self.client.post('/api/card-recommendations', json={**body, 'preference':'cashback'}, headers=self.headers).status_code, 422)
+        self.assertEqual(self.client.post('/api/card-recommendations', json={'client_id':'cli-999'}, headers=self.headers).status_code, 422)
         self.agent.recommend_card.return_value = {'ranking': {}, 'briefing': {}}
         self.assertEqual(self.client.post('/api/card-recommendations', json=body, headers=self.headers).status_code, 200)
-        self.agent.recommend_card.assert_awaited_once_with('cli-101', 'cashback')
+        self.agent.recommend_card.assert_awaited_once_with('cli-101')

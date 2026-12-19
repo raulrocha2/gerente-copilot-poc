@@ -34,7 +34,6 @@ class Confirmation(BaseModel):
 class CardRecommendationRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     client_id: str = Field(pattern=r"^cli-10[1-3]$")
-    preference: str = Field(pattern=r"^(cashback|miles|no_fee|none)$")
 
 
 def create_app(settings=None, agent_override=None):
@@ -158,7 +157,7 @@ def create_app(settings=None, agent_override=None):
     @app.post("/api/card-recommendations")
     async def card_recommendations(body: CardRecommendationRequest, request: Request):
         session(request, write=True)
-        return await request.app.state.agent.recommend_card(body.client_id, body.preference)
+        return await request.app.state.agent.recommend_card(body.client_id)
 
     @app.post("/api/prepare")
     async def prepare(body: Preparation, request: Request):

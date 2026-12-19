@@ -9,9 +9,8 @@ import (
 )
 
 type CardClient struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	Preference string `json:"preference"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 type CardEvent struct {
@@ -53,25 +52,23 @@ type CardProfile struct {
 }
 
 type CardScore struct {
-	Product           CardProduct `json:"product"`
-	CashbackCents     int64       `json:"cashback_cents"`
-	Points            int64       `json:"points"`
-	PointsValueCents  int64       `json:"points_value_cents"`
-	NetBenefitCents   int64       `json:"net_benefit_cents"`
-	MatchesPreference bool        `json:"matches_preference"`
+	Product          CardProduct `json:"product"`
+	CashbackCents    int64       `json:"cashback_cents"`
+	Points           int64       `json:"points"`
+	PointsValueCents int64       `json:"points_value_cents"`
+	NetBenefitCents  int64       `json:"net_benefit_cents"`
 }
 
 type CardRanking struct {
 	Profile       CardProfile `json:"profile"`
-	Preference    string      `json:"preference"`
 	Cards         []CardScore `json:"cards"`
 	RecommendedID string      `json:"recommended_id"`
 }
 
 var cardClients = []CardClient{
-	{"cli-101", "Fernanda Lima", "cashback"},
-	{"cli-102", "Ricardo Nogueira", "miles"},
-	{"cli-103", "Beatriz Oliveira", "no_fee"},
+	{"cli-101", "Fernanda Lima"},
+	{"cli-102", "Ricardo Nogueira"},
+	{"cli-103", "Beatriz Oliveira"},
 }
 
 var cardProducts = []CardProduct{
@@ -298,15 +295,12 @@ func (s *Store) CardSpendingProfile(clientID string) (CardProfile, error) {
 	return p, nil
 }
 
-func (s *Store) RankCards(clientID, preference string) (CardRanking, error) {
-	if preference != "cashback" && preference != "miles" && preference != "no_fee" && preference != "none" {
-		return CardRanking{}, fmt.Errorf("preferência inválida")
-	}
+func (s *Store) RankCards(clientID string) (CardRanking, error) {
 	p, err := s.CardSpendingProfile(clientID)
 	if err != nil {
 		return CardRanking{}, err
 	}
-	r := CardRanking{Profile: p, Preference: preference, Cards: []CardScore{}}
+	r := CardRanking{Profile: p, Cards: []CardScore{}}
 	for _, product := range cardProducts {
 		score := CardScore{Product: product}
 		for _, e := range p.Events {
@@ -335,8 +329,6 @@ func (s *Store) RankCards(clientID, preference string) (CardRanking, error) {
 		}
 		score.PointsValueCents = score.Points // One point is valued at one cent.
 		score.NetBenefitCents = score.CashbackCents + score.PointsValueCents - product.AnnualFeeCents
-		score.MatchesPreference = preference == "none" || (preference == "no_fee" && product.AnnualFeeCents == 0) ||
-			(preference == "cashback" && product.Kind == "cashback") || (preference == "miles" && product.Kind == "miles")
 		r.Cards = append(r.Cards, score)
 	}
 	sort.Slice(r.Cards, func(i, j int) bool {
@@ -351,7 +343,7 @@ func (s *Store) RankCards(clientID, preference string) (CardRanking, error) {
 	})
 	if p.SettledCount > 0 {
 		for _, score := range r.Cards {
-			if score.MatchesPreference && score.NetBenefitCents > 0 {
+			if score.NetBenefitCents > 0 {
 				r.RecommendedID = score.Product.ID
 				break
 			}

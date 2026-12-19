@@ -86,7 +86,6 @@ async function loadCardClients() {
     $('card-client').append(option);
   }
   if (cardClients.length) {
-    $('card-preference').value = cardClients[0].preference;
     await loadHistory();
   }
 }
@@ -147,7 +146,7 @@ function renderRecommendation(data) {
   for (const item of [...profile.monthly].reverse()) {
     const option = document.createElement('option'); option.value = item.key; option.textContent = item.key; $('history-month').append(option);
   }
-  const recommended = ranking.cards.find(item => item.product.id === ranking.recommended_id);
+  const recommended = ranking.cards.find(item => item.product.id === briefing.content.recommended_id);
   $('card-name').textContent = recommended ? recommended.product.name : 'Sem recomendação';
   $('card-explanation').textContent = briefing.content.explanation;
   $('card-caveat').textContent = briefing.content.caveat;
@@ -156,7 +155,7 @@ function renderRecommendation(data) {
   $('card-rows').replaceChildren();
   for (const score of ranking.cards) {
     const row = document.createElement('tr');
-    if (score.product.id === ranking.recommended_id) row.className = 'card-recommended';
+    if (score.product.id === briefing.content.recommended_id) row.className = 'card-recommended';
     const returnText = score.points ? `${score.points.toLocaleString('pt-BR')} pontos` : money(score.cashback_cents);
     [score.product.name, score.product.benefit, returnText, money(score.product.annual_fee_cents), money(score.net_benefit_cents)].forEach((value, index) => {
       const cell = document.createElement(index === 0 ? 'th' : 'td'); if (index === 0) cell.scope = 'row'; cell.textContent = value; row.append(cell);
@@ -205,15 +204,9 @@ $('tab-attendance').addEventListener('click', () => selectTab('attendance'));
 $('tab-protocols').addEventListener('click', () => selectTab('protocols'));
 $('card-client').addEventListener('change', () => {
   ++recommendationRequest; $('analyze-cards').disabled = false;
-  const client = cardClients.find(item => item.id === $('card-client').value);
-  $('card-preference').value = client?.preference || 'none';
   $('recommendation-result').hidden = true; $('recommendation-empty').hidden = false;
   $('history-month').value = ''; $('history-category').value = ''; historyOffset = 0;
   loadHistory();
-});
-$('card-preference').addEventListener('change', () => {
-  ++recommendationRequest; $('analyze-cards').disabled = false;
-  $('recommendation-result').hidden = true; $('recommendation-empty').hidden = false;
 });
 for (const id of ['history-month', 'history-category']) $(id).addEventListener('change', () => {historyOffset = 0; loadHistory();});
 $('history-prev').addEventListener('click', () => {historyOffset = Math.max(0, historyOffset - 20); loadHistory();});
@@ -221,9 +214,9 @@ $('history-next').addEventListener('click', () => {historyOffset += 20; loadHist
 $('recommendation-form').addEventListener('submit', async event => {
   event.preventDefault();
   const requestId = ++recommendationRequest;
-  $('analyze-cards').disabled = true; $('recommendation-feedback').textContent = 'Analisando histórico e comparando cartões…';
+  $('analyze-cards').disabled = true; $('recommendation-feedback').textContent = 'Analisando histórico e preparando sugestão…';
   try {
-    const data = await api('/api/card-recommendations', {client_id:$('card-client').value, preference:$('card-preference').value});
+    const data = await api('/api/card-recommendations', {client_id:$('card-client').value});
     if (requestId !== recommendationRequest) return;
     renderRecommendation(data); historyOffset = 0; loadHistory(); $('recommendation-feedback').textContent = 'Comparação pronta para revisão.';
   } catch (error) {

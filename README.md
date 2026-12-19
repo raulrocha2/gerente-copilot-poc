@@ -40,12 +40,12 @@ O modo online exige chave e modelo não vazios. Credenciais ou modelo inválidos
 
 ## Recomendação de cartões
 
-1. Na aba **Recomendação**, selecione Fernanda Lima e mantenha **Cashback**. Clique em **Analisar cartões**: o cartão destacado deve ser **Global Cashback**, sustentado pelo gasto internacional.
-2. Selecione Ricardo Nogueira com **Milhas**: **Viajante Milhas** deve liderar, com gastos em passagens e hospedagem apresentados separadamente das compras internacionais.
-3. Selecione Beatriz Oliveira com **Não pagar anuidade**: o destaque deve ser **Essencial**. Altere a preferência para ver como a escolha declarada afeta a indicação.
+1. Na aba **Recomendação**, selecione Fernanda Lima e clique em **Sugerir cartão**: o cartão destacado deve ser **Global Cashback**, sustentado pelo gasto internacional.
+2. Selecione Ricardo Nogueira: **Viajante Milhas** deve liderar, com gastos em passagens e hospedagem apresentados separadamente das compras internacionais.
+3. Selecione Beatriz Oliveira: o destaque esperado é **Essencial**, pelo retorno líquido positivo sem anuidade para seu padrão de gastos.
 4. Compare retorno, anuidade e benefício líquido anual estimado de quatro cartões. Use mês, categoria e paginação para consultar o histórico de 12 meses.
 
-O Go calcula os agregados e a ordem dos produtos apenas com compras liquidadas. Benefício líquido = cashback + valor de referência dos pontos − anuidade. A referência adotada é de **R$ 0,01 por ponto**; não inclui impostos, câmbio ou condições externas. A OpenAI recebe o perfil agregado e a classificação para explicar o resultado, sem escolher outro produto. A recomendação não abre proposta nem determina elegibilidade de crédito.
+O Go calcula os agregados e a ordem dos produtos apenas com compras liquidadas. Benefício líquido = cashback + valor de referência dos pontos − anuidade. A referência adotada é de **R$ 0,01 por ponto**; não inclui impostos, câmbio ou condições externas. A OpenAI recebe o perfil agregado e os quatro produtos com seus retornos calculados, escolhe um produto do catálogo e explica a relação com o histórico. A resposta é validada; se for inválida ou indisponível, o Go fornece a indicação de contingência. A recomendação não abre proposta nem determina elegibilidade de crédito.
 
 ## Contestação e protocolos
 
@@ -77,7 +77,7 @@ flowchart LR
 - **Python:** workflow determinístico, UI HTML/CSS/JS, cliente MCP oficial, validação de configuração, sessões locais, CSRF e adaptador OpenAI.
 - **Go:** SDK MCP oficial, onze tools, valores em centavos, dias corridos no fuso de São Paulo, regras de domínio, transações SQLite e schema versionado.
 - **Escrita:** token de aprovação com validade de cinco minutos, vinculado ao conteúdo, sessão e chave idempotente. Aprovação, idempotência e casos são persistidos. O banco impede dois casos ativos para a mesma compra.
-- **LLM:** uma chamada por briefing, no máximo uma repetição transitória dentro do prazo total. Não recebe tools, credenciais internas, nome ou cartão. Fatos numéricos e próximos passos de ação vêm do código.
+- **LLM:** uma chamada por briefing, no máximo uma repetição transitória dentro do prazo total. Na recomendação, recebe agregados de compras e o catálogo calculado, sem nome do cliente ou compras individuais; na contestação, recebe apenas os fatos necessários à fala. Não recebe tools ou credenciais internas. Fatos numéricos e próximos passos de ação vêm do código.
 - **Rede:** apenas a UI é publicada, em `127.0.0.1:8000`; MCP fica na rede interna. A aplicação tem uma rede adicional para acessar OpenAI. Containers executam sem privilégios e com healthchecks.
 
 Tools de contestação: `get_client_profile`, `get_recent_transactions`, `get_transaction_summary`, `check_dispute_eligibility`, `open_dispute_case`, `get_case_status` e `list_dispute_cases`. Tools de recomendação: `list_card_clients`, `list_card_spend_events`, `get_card_spending_profile` e `rank_card_recommendations`. O resumo de contestação representa as transações disponíveis, não uma fatura.

@@ -96,16 +96,42 @@ class LLMTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.source, 'template-fallback')
         self.assertEqual(result.metrics['failure_type'], 'TimeoutError')
 
-    def test_card_briefing_is_bound_to_ranked_product(self):
+    def test_card_briefing_selects_catalog_product_from_history(self):
         ranking = {'profile': {'client': {'name':'Fernanda Lima'}, 'total_spend_cents':100000, 'international_spend_cents':80000,
                                'travel_spend_cents':0, 'settled_count':12, 'categories':[]},
-                   'preference':'cashback', 'recommended_id':'global-cashback',
-                   'cards':[{'product':{'id':'global-cashback','name':'Global Cashback','kind':'cashback'}, 'net_benefit_cents':1000}]}
+                   'recommended_id':'global-cashback',
+                   'cards':[{'product':{'id':'global-cashback','name':'Global Cashback','kind':'cashback',
+                                        'annual_fee_cents':36000,'benefit':'Cashback internacional'}, 'net_benefit_cents':1000},
+                            {'product':{'id':'essencial','name':'Essencial','kind':'cashback',
+                                        'annual_fee_cents':0,'benefit':'Sem anuidade'}, 'net_benefit_cents':100}]}
         facts = card_facts_for_llm(ranking)
         self.assertNotIn('client', facts['profile'])
+        self.assertNotIn('preference', facts)
         briefing = CardBriefing(recommended_id='global-cashback', explanation='Global Cashback acompanha o volume de compras internacionais.',
                                 caveat='Confirme se a preferência continua adequada.', fact_references=['profile.international_spend_cents'])
         self.assertEqual(validate_card_briefing(briefing, facts), briefing.model_dump())
-        briefing.recommended_id = 'viajante-milhas'
-        with self.assertRaisesRegex(ValueError, 'recommendation_mismatch'):
+        briefing.recommended_id = 'essencial'
+        briefing.explanation = 'Essencial oferece uma alternativa sem anuidade para os gastos observados.'
+        self.assertEqual(validate_card_briefing(briefing, facts), briefing.model_dump())
+        briefing.recommended_id = 'fora-do-catalogo'
+        with self.assertRaisesRegex(ValueError, 'invalid_recommendation'):
             validate_card_briefing(briefing, facts)
+
+    async def test_openai_can_select_a_catalog_card(self):
+        ranking = {'profile': {'total_spend_cents':100000, 'international_spend_cents':80000,
+                               'travel_spend_cents':0, 'settled_count':12, 'categories':[]},
+                   'recommended_id':'global-cashback',
+                   'cards':[{'product':{'id':'global-cashback','name':'Global Cashback','kind':'cashback',
+                                        'annual_fee_cents':36000,'benefit':'Cashback internacional'}, 'net_benefit_cents':1000},
+                            {'product':{'id':'essencial','name':'Essencial','kind':'cashback',
+                                        'annual_fee_cents':0,'benefit':'Sem anuidade'}, 'net_benefit_cents':100}]}
+        selected = CardBriefing(recommended_id='essencial', explanation='Essencial oferece retorno sem anuidade para o histórico observado.',
+                                caveat='O resultado depende do histórico observado.', fact_references=['profile.total_spend_cents', 'cards'])
+        service, client = self.service(selected)
+        result = await service.generate_card(ranking, 'test')
+        self.assertEqual(result.source, 'openai')
+        self.assertEqual(result.content['recommended_id'], 'essencial')
+        sent = client.responses.parse.call_args.kwargs['input']
+        self.assertIn('global-cashback', sent)
+        self.assertIn('essencial', sent)
+        self.assertNotIn('preference', sent)

@@ -28,12 +28,13 @@ class Briefing(BaseModel):
     referencias_de_fatos: list[str] = Field(min_length=1, max_length=8)
 
 
-CARD_SYSTEM = """Você ajuda um gerente a explicar uma recomendação de cartão.
-Use somente o perfil agregado, a preferência declarada e a classificação recebida. A ordem e os cálculos já foram definidos pelo sistema.
-Copie o campo recommended.product.id exatamente para recommended_id. Não substitua pelo nome, não o traduza e não escolha outro cartão.
-Escreva em português uma explicação clara e uma ressalva relevante sobre a estimativa. Evite afirmações sobre aprovação, contratação e benefício garantido.
+CARD_SYSTEM = """Você ajuda um gerente a indicar um cartão com base no histórico de compras do cliente.
+Analise o perfil agregado e os cartões disponíveis. Os cálculos de benefício, pontos e anuidade já foram feitos pelo sistema.
+Escolha um cartão da lista cards com benefício líquido positivo. Priorize o maior benefício líquido estimado para o padrão observado; considere viagens e compras internacionais somente quando presentes no perfil.
+Copie exatamente o id do cartão escolhido para recommended_id. Explique a escolha com fatos do perfil e a relação com o benefício do cartão, sem inventar hábitos ou condições.
+Escreva em português uma explicação clara e uma ressalva sobre a estimativa. Evite afirmações sobre aprovação, contratação e benefício garantido.
 Não inclua números, valores, percentuais ou IDs na explicação e na ressalva: o sistema os mostra separadamente.
-Referencie somente chaves presentes nos dados, como profile.international_spend_cents, profile.travel_spend_cents, preference ou recommended.product.name.
+Referencie somente chaves presentes nos dados, como profile.international_spend_cents, profile.travel_spend_cents, profile.categories ou cards.
 """
 
 
@@ -99,27 +100,33 @@ def validate_briefing(parsed, facts):
 
 def card_facts_for_llm(ranking):
     profile = ranking["profile"]
-    card = next((item for item in ranking["cards"] if item["product"]["id"] == ranking["recommended_id"]), None)
     return {"profile": {key: profile[key] for key in ("total_spend_cents", "international_spend_cents", "travel_spend_cents", "settled_count", "categories")},
-            "preference": ranking["preference"],
-            "recommended": {"product": {"id": card["product"]["id"], "name": card["product"]["name"], "kind": card["product"]["kind"]},
-                            "net_benefit_cents": card["net_benefit_cents"]}}
+            "cards": [{"product": {key: item["product"][key] for key in ("id", "name", "kind", "annual_fee_cents", "benefit")},
+                       "net_benefit_cents": item["net_benefit_cents"]} for item in ranking["cards"]]}
 
 
 def card_template(ranking):
     card = next((item for item in ranking["cards"] if item["product"]["id"] == ranking["recommended_id"]), None)
     if card is None:
-        return BriefingResult({"recommended_id": "", "explanation": "Não há uma recomendação com os critérios informados e o histórico disponível.",
-                               "caveat": "Revise a preferência e os dados do período antes de orientar o cliente.", "fact_references": ["preference"]}, "offline")
+        return BriefingResult({"recommended_id": "", "explanation": "Não há histórico suficiente para indicar um cartão com benefício estimado positivo.",
+                               "caveat": "Revise os dados do período antes de orientar o cliente.", "fact_references": ["profile.settled_count"]}, "offline")
+    profile = ranking["profile"]
+    if card["product"]["id"] == "viajante-milhas" and profile["travel_spend_cents"] > 0:
+        reason, references = "o volume de compras com passagens e hospedagem", ["profile.travel_spend_cents", "cards"]
+    elif card["product"]["id"] == "global-cashback" and profile["international_spend_cents"] > 0:
+        reason, references = "o volume de compras internacionais", ["profile.international_spend_cents", "cards"]
+    else:
+        reason, references = "o histórico de compras e o retorno líquido estimado", ["profile.total_spend_cents", "cards"]
     return BriefingResult({"recommended_id": card["product"]["id"],
-                           "explanation": f"{card['product']['name']} apresenta o maior benefício líquido estimado entre as opções compatíveis com a preferência informada.",
+                           "explanation": f"{card['product']['name']} apresenta o maior benefício líquido estimado para {reason}.",
                            "caveat": "A estimativa depende do padrão de compras e das condições apresentadas; confirme as necessidades do cliente antes de prosseguir.",
-                           "fact_references": ["recommended.product.name", "preference"]}, "offline")
+                           "fact_references": references}, "offline")
 
 
 def validate_card_briefing(parsed, facts):
-    if parsed.recommended_id != facts["recommended"]["product"]["id"]:
-        raise BriefingRejected("recommendation_mismatch")
+    selected = next((item for item in facts["cards"] if item["product"]["id"] == parsed.recommended_id), None)
+    if selected is None or selected["net_benefit_cents"] <= 0 or facts["profile"]["settled_count"] <= 0:
+        raise BriefingRejected("invalid_recommendation")
     for reference in parsed.fact_references:
         value = facts
         for part in reference.split("."):
@@ -131,8 +138,8 @@ def validate_card_briefing(parsed, facts):
         raise BriefingRejected("numeric_facts_in_generated_text")
     if any(term in normalized for term in ("garantid", "aprovacao confirmada", "cartao aprovado", "contratacao concluida", "cartao contratado", "fictici", "simulad", "teste", "poc")):
         raise BriefingRejected("unsafe_claim")
-    other_cards = ["Global Cashback", "Viajante Milhas", "Cotidiano Cashback", "Essencial"]
-    if any(name.lower() in parsed.explanation.lower() for name in other_cards if name != facts["recommended"]["product"]["name"]):
+    other_cards = [item["product"]["name"] for item in facts["cards"]]
+    if any(name.lower() in parsed.explanation.lower() for name in other_cards if name != selected["product"]["name"]):
         raise BriefingRejected("other_product_named")
     return parsed.model_dump()
 
@@ -203,7 +210,7 @@ class BriefingService:
             return card_template(ranking)
         start = time.monotonic()
         facts = card_facts_for_llm(ranking)
-        metrics = {"model": self.settings.model, "prompt_version": "card-recommendation-v1"}
+        metrics = {"model": self.settings.model, "prompt_version": "card-recommendation-v2"}
         try:
             async with asyncio.timeout(self.settings.timeout):
                 for attempt in range(2):
