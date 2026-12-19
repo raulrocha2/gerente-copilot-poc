@@ -16,7 +16,9 @@ async def main():
     settings = Settings.from_env()
     async with connect(settings, 'e2e-'+secrets.token_hex(8)) as client:
         tools = await client.session.list_tools()
-        assert len(tools.tools) == 7
+        names = {tool.name for tool in tools.tools}
+        assert len(names) == 11
+        assert {"list_card_clients", "list_card_spend_events", "get_card_spending_profile", "rank_card_recommendations"} <= names
         try:
             await client.call_tool('open_dispute_case', {'client_id':'cli-001','transaction_id':'tx-1002','reason':'Duplicidade',
                 'session_id':secrets.token_hex(32),'idempotency_key':secrets.token_hex(16),'approval_token':'0'*64})

@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Query
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
@@ -29,6 +29,12 @@ class Preparation(BaseModel):
 class Confirmation(BaseModel):
     model_config = ConfigDict(extra="forbid")
     operation_id: str = Field(pattern=r"^[a-f0-9]{32}$")
+
+
+class CardRecommendationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    client_id: str = Field(pattern=r"^cli-10[1-3]$")
+    preference: str = Field(pattern=r"^(cashback|miles|no_fee|none)$")
 
 
 def create_app(settings=None, agent_override=None):
@@ -125,7 +131,7 @@ def create_app(settings=None, agent_override=None):
             sid = secrets.token_hex(32)
             sessions[sid] = {"csrf": secrets.token_hex(32), "expires": time.monotonic()+3600}
         response = JSONResponse({"csrf": sessions[sid]["csrf"], "llm_mode": request.app.state.settings.mode,
-            "clients": [{"id": "cli-001", "name": "Mariana Exemplo"}, {"id": "cli-002", "name": "Carlos Fictício"}]})
+            "clients": [{"id": "cli-001", "name": "Mariana Costa"}, {"id": "cli-002", "name": "Carlos Almeida"}]})
         response.set_cookie("copilot_session", sid, httponly=True, samesite="strict", max_age=3600)
         return response
 
@@ -134,6 +140,25 @@ def create_app(settings=None, agent_override=None):
         session(request)
         async with connect(request.app.state.settings, secrets.token_hex(16)) as client:
             return await client.call_tool("get_recent_transactions", {"client_id": client_id, "limit": 50})
+
+    @app.get("/api/card-clients")
+    async def card_clients(request: Request):
+        session(request)
+        async with connect(request.app.state.settings, secrets.token_hex(16)) as client:
+            return await client.call_tool("list_card_clients", {})
+
+    @app.get("/api/card-history/{client_id}")
+    async def card_history(client_id: str, request: Request, limit: int = Query(20, ge=1, le=50),
+                           offset: int = Query(0, ge=0, le=10000), category: str = "", month: str = ""):
+        session(request)
+        async with connect(request.app.state.settings, secrets.token_hex(16)) as client:
+            return await client.call_tool("list_card_spend_events", {"client_id": client_id, "limit": limit,
+                "offset": offset, "category": category, "month": month})
+
+    @app.post("/api/card-recommendations")
+    async def card_recommendations(body: CardRecommendationRequest, request: Request):
+        session(request, write=True)
+        return await request.app.state.agent.recommend_card(body.client_id, body.preference)
 
     @app.post("/api/prepare")
     async def prepare(body: Preparation, request: Request):

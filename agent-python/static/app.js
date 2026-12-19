@@ -1,5 +1,6 @@
 const $ = id => document.getElementById(id);
 let csrf = '', current = null, transactionRequest = 0, caseRequest = 0, clients = [], allCases = [];
+let cardClients = [], historyOffset = 0, historyRequest = 0, recommendationRequest = 0;
 const searchText = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 function setBusy(value) { for (const id of ['prepare','client','transaction','reason','reviewed']) $(id).disabled = value; }
 const statusLabel = value => ({settled:'Liquidada',pending:'Pendente',refunded:'Estornada',open:'Aberta',under_review:'Em análise'}[value] || value);
@@ -75,20 +76,112 @@ async function loadCases() {
     if (requestId === caseRequest) $('refresh-protocols').disabled = false;
   }
 }
+const categoryLabel = value => ({online:'Compras online',flight:'Passagens',hotel:'Hospedagem',everyday:'Dia a dia'}[value] || value);
+async function loadCardClients() {
+  const data = await api('/api/card-clients');
+  cardClients = data.clients;
+  $('card-client').replaceChildren();
+  for (const client of cardClients) {
+    const option = document.createElement('option'); option.value = client.id; option.textContent = client.name;
+    $('card-client').append(option);
+  }
+  if (cardClients.length) {
+    $('card-preference').value = cardClients[0].preference;
+    await loadHistory();
+  }
+}
+async function loadHistory() {
+  if (!$('card-client').value) return;
+  const requestId = ++historyRequest;
+  const params = new URLSearchParams({limit:'20', offset:String(historyOffset), category:$('history-category').value, month:$('history-month').value});
+  $('history-count').textContent = 'Carregando compras…';
+  try {
+    const data = await api(`/api/card-history/${encodeURIComponent($('card-client').value)}?${params}`);
+    if (requestId !== historyRequest) return;
+    $('history-rows').replaceChildren();
+    for (const item of data.events) {
+      const row = document.createElement('tr');
+      [item.date, item.merchant, categoryLabel(item.category), item.country, money(item.amount_cents), statusLabel(item.status)].forEach(value => {
+        const cell = document.createElement('td'); cell.textContent = value; row.append(cell);
+      });
+      $('history-rows').append(row);
+    }
+    if (!data.events.length) {
+      const row = document.createElement('tr'), cell = document.createElement('td');
+      cell.colSpan = 6; cell.className = 'protocol-empty'; cell.textContent = 'Nenhuma compra encontrada para os filtros selecionados.';
+      row.append(cell); $('history-rows').append(row);
+    }
+    $('history-count').textContent = `${data.total} compras · exibindo ${data.events.length ? historyOffset + 1 : 0}–${historyOffset + data.events.length}`;
+    $('history-prev').disabled = historyOffset === 0;
+    $('history-next').disabled = historyOffset + data.events.length >= data.total;
+  } catch (error) {
+    if (requestId === historyRequest) $('history-count').textContent = error.message;
+  }
+}
+function renderRecommendation(data) {
+  const {ranking, briefing} = data, profile = ranking.profile;
+  $('recommendation-empty').hidden = true; $('recommendation-result').hidden = false;
+  $('card-period').textContent = `Compras de ${profile.period_start} a ${profile.period_end} · ${profile.settled_count} compras liquidadas`;
+  $('card-metrics').replaceChildren();
+  for (const [label, value] of [['Gasto no período', profile.total_spend_cents], ['Compras internacionais', profile.international_spend_cents], ['Viagens', profile.travel_spend_cents]]) {
+    const box = document.createElement('div'), span = document.createElement('span'), strong = document.createElement('strong');
+    box.className = 'card-metric'; span.textContent = label; strong.textContent = money(value); box.append(span, strong); $('card-metrics').append(box);
+  }
+  $('card-months').replaceChildren();
+  const max = Math.max(1, ...profile.monthly.map(item => item.amount_cents));
+  for (const item of profile.monthly) {
+    const col = document.createElement('div'), track = document.createElement('div'), fill = document.createElement('span'), label = document.createElement('b');
+    col.className = 'month-column'; track.className = 'bar-track'; fill.className = 'bar-fill';
+    fill.style.height = `${Math.round(item.amount_cents / max * 100)}%`;
+    track.title = `${item.key}: ${money(item.amount_cents)}`; label.textContent = item.key.slice(5);
+    track.append(fill); col.append(track, label); $('card-months').append(col);
+  }
+  $('card-categories').replaceChildren();
+  for (const item of profile.categories) {
+    const pill = document.createElement('div'); pill.className = 'category-pill';
+    pill.textContent = `${categoryLabel(item.key)} · ${money(item.amount_cents)}`;
+    $('card-categories').append(pill);
+  }
+  $('history-month').replaceChildren();
+  const all = document.createElement('option'); all.value = ''; all.textContent = 'Todos os meses'; $('history-month').append(all);
+  for (const item of [...profile.monthly].reverse()) {
+    const option = document.createElement('option'); option.value = item.key; option.textContent = item.key; $('history-month').append(option);
+  }
+  const recommended = ranking.cards.find(item => item.product.id === ranking.recommended_id);
+  $('card-name').textContent = recommended ? recommended.product.name : 'Sem recomendação';
+  $('card-explanation').textContent = briefing.content.explanation;
+  $('card-caveat').textContent = briefing.content.caveat;
+  $('card-source').textContent = `Texto: ${briefing.source}`;
+  $('card-warning').hidden = !briefing.warning; $('card-warning').textContent = briefing.warning;
+  $('card-rows').replaceChildren();
+  for (const score of ranking.cards) {
+    const row = document.createElement('tr');
+    if (score.product.id === ranking.recommended_id) row.className = 'card-recommended';
+    const returnText = score.points ? `${score.points.toLocaleString('pt-BR')} pontos` : money(score.cashback_cents);
+    [score.product.name, score.product.benefit, returnText, money(score.product.annual_fee_cents), money(score.net_benefit_cents)].forEach((value, index) => {
+      const cell = document.createElement(index === 0 ? 'th' : 'td'); if (index === 0) cell.scope = 'row'; cell.textContent = value; row.append(cell);
+    });
+    $('card-rows').append(row);
+  }
+}
 function selectTab(name) {
   const attendance = name === 'attendance';
+  const recommendation = name === 'recommendation';
+  $('recommendation-intro').hidden = !recommendation;
+  $('recommendation-view').hidden = !recommendation;
   $('attendance-intro').hidden = !attendance;
-  $('protocols-intro').hidden = attendance;
+  $('protocols-intro').hidden = name !== 'protocols';
   $('attendance-view').hidden = !attendance;
-  $('protocols-view').hidden = attendance;
+  $('protocols-view').hidden = name !== 'protocols';
+  $('tab-recommendation').setAttribute('aria-selected', String(recommendation));
   $('tab-attendance').setAttribute('aria-selected', String(attendance));
-  $('tab-protocols').setAttribute('aria-selected', String(!attendance));
-  if (!attendance) loadCases();
+  $('tab-protocols').setAttribute('aria-selected', String(name === 'protocols'));
+  if (name === 'protocols') loadCases();
 }
 function show(data) {
   current = data; $('empty').hidden = true; $('result').hidden = false;
   const ctx = data.context, eligible = ctx.eligibility.eligible;
-  $('status').textContent = data.state === 'DONE' ? 'SOLICITAÇÃO REGISTRADA' : eligible ? 'ELEGÍVEL PELAS REGRAS SIMULADAS' : 'ABERTURA BLOQUEADA';
+  $('status').textContent = data.state === 'DONE' ? 'SOLICITAÇÃO REGISTRADA' : eligible ? 'ELEGÍVEL PARA ANÁLISE' : 'ABERTURA BLOQUEADA';
   $('status').className = 'badge' + (eligible ? '' : ' blocked');
   $('source').textContent = 'Texto: ' + data.briefing.source;
   $('facts').replaceChildren();
@@ -107,8 +200,38 @@ function show(data) {
   $('reviewed').checked=false;$('confirm').disabled=true;
 }
 $('client').addEventListener('change',()=>{loadTransactions().catch(e=>feedback(e.message));});
+$('tab-recommendation').addEventListener('click', () => selectTab('recommendation'));
 $('tab-attendance').addEventListener('click', () => selectTab('attendance'));
 $('tab-protocols').addEventListener('click', () => selectTab('protocols'));
+$('card-client').addEventListener('change', () => {
+  ++recommendationRequest; $('analyze-cards').disabled = false;
+  const client = cardClients.find(item => item.id === $('card-client').value);
+  $('card-preference').value = client?.preference || 'none';
+  $('recommendation-result').hidden = true; $('recommendation-empty').hidden = false;
+  $('history-month').value = ''; $('history-category').value = ''; historyOffset = 0;
+  loadHistory();
+});
+$('card-preference').addEventListener('change', () => {
+  ++recommendationRequest; $('analyze-cards').disabled = false;
+  $('recommendation-result').hidden = true; $('recommendation-empty').hidden = false;
+});
+for (const id of ['history-month', 'history-category']) $(id).addEventListener('change', () => {historyOffset = 0; loadHistory();});
+$('history-prev').addEventListener('click', () => {historyOffset = Math.max(0, historyOffset - 20); loadHistory();});
+$('history-next').addEventListener('click', () => {historyOffset += 20; loadHistory();});
+$('recommendation-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const requestId = ++recommendationRequest;
+  $('analyze-cards').disabled = true; $('recommendation-feedback').textContent = 'Analisando histórico e comparando cartões…';
+  try {
+    const data = await api('/api/card-recommendations', {client_id:$('card-client').value, preference:$('card-preference').value});
+    if (requestId !== recommendationRequest) return;
+    renderRecommendation(data); historyOffset = 0; loadHistory(); $('recommendation-feedback').textContent = 'Comparação pronta para revisão.';
+  } catch (error) {
+    if (requestId === recommendationRequest) $('recommendation-feedback').textContent = error.message;
+  } finally {
+    if (requestId === recommendationRequest) $('analyze-cards').disabled = false;
+  }
+});
 $('refresh-protocols').addEventListener('click', loadCases);
 for (const id of ['protocol-client', 'protocol-status', 'protocol-search']) {
   $(id).addEventListener(id === 'protocol-search' ? 'input' : 'change', renderCases);
@@ -129,4 +252,4 @@ $('confirm').addEventListener('click',async()=>{
 });
 (async()=>{try{const boot=await api('/api/bootstrap');csrf=boot.csrf;$('mode').textContent=boot.llm_mode==='openai'?'OPENAI · ONLINE':'MODO OFFLINE';
 clients=boot.clients;
-for(const client of clients){for(const id of ['client','protocol-client']){const option=document.createElement('option');option.value=client.id;option.textContent=client.name;$(id).append(option);}}await loadTransactions();}catch(error){feedback(error.message);}})();
+for(const client of clients){for(const id of ['client','protocol-client']){const option=document.createElement('option');option.value=client.id;option.textContent=client.name;$(id).append(option);}}await Promise.all([loadTransactions(),loadCardClients()]);}catch(error){feedback(error.message);$('recommendation-feedback').textContent=error.message;}})();

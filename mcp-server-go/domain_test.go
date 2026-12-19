@@ -303,7 +303,7 @@ func TestMCPProtocolAndSchemas(t *testing.T) {
 		}
 	}
 	v = rpcTest(t, h, "tools/call", map[string]any{"name": "get_client_profile", "arguments": map[string]any{"client_id": "cli-001"}})
-	if !strings.Contains(fmt.Sprint(v), "Mariana Exemplo") {
+	if !strings.Contains(fmt.Sprint(v), "Mariana Costa") {
 		t.Fatal(v)
 	}
 	v = rpcTest(t, h, "tools/call", map[string]any{"name": "unknown", "arguments": map[string]any{}})

@@ -1,8 +1,8 @@
-# Gerente Copilot — POC de atendimento assistido
+# Gerente Copilot — recomendação de cartões e atendimento assistido
 
-Copiloto que reúne os fatos de uma compra, verifica regras simuladas de contestação e prepara uma fala para o gerente. O registro exige revisão e confirmação explícita, depois da apresentação dos dados.
+Copiloto que compara cartões com o histórico de compras de um cliente e prepara uma explicação para o gerente. A contestação de compras continua como segundo fluxo: reúne fatos, verifica regras e só registra a solicitação após revisão e confirmação.
 
-**Todos os dados e regras são fictícios. Não há conexão com sistemas bancários, decisão de fraude ou estorno real.**
+**Os dados, produtos e condições comerciais são gerados para esta demonstração. Não há conexão com sistemas bancários, contratação de cartão, decisão de crédito ou estorno real.** A interface usa linguagem de atendimento; esta documentação registra a origem dos dados e as premissas do cálculo.
 
 ## Executar localmente
 
@@ -38,9 +38,18 @@ O modo online exige chave e modelo não vazios. Credenciais ou modelo inválidos
 
 **Uma chamada real à OpenAI foi validada em 18/12/2026 com `gpt-6.1-terra`; a avaliação completa de qualidade continua pendente.** A demo do case deve incluir uma resposta com fonte `openai`; offline/fallback são contingência.
 
-## Usar a POC
+## Recomendação de cartões
 
-1. Selecione Mariana Exemplo e `tx-1002`, descreva a possível duplicidade e clique em **Analisar atendimento**.
+1. Na aba **Recomendação**, selecione Fernanda Lima e mantenha **Cashback**. Clique em **Analisar cartões**: o cartão destacado deve ser **Global Cashback**, sustentado pelo gasto internacional.
+2. Selecione Ricardo Nogueira com **Milhas**: **Viajante Milhas** deve liderar, com gastos em passagens e hospedagem apresentados separadamente das compras internacionais.
+3. Selecione Beatriz Oliveira com **Não pagar anuidade**: o destaque deve ser **Essencial**. Altere a preferência para ver como a escolha declarada afeta a indicação.
+4. Compare retorno, anuidade e benefício líquido anual estimado de quatro cartões. Use mês, categoria e paginação para consultar o histórico de 12 meses.
+
+O Go calcula os agregados e a ordem dos produtos apenas com compras liquidadas. Benefício líquido = cashback + valor de referência dos pontos − anuidade. A referência adotada é de **R$ 0,01 por ponto**; não inclui impostos, câmbio ou condições externas. A OpenAI recebe o perfil agregado e a classificação para explicar o resultado, sem escolher outro produto. A recomendação não abre proposta nem determina elegibilidade de crédito.
+
+## Contestação e protocolos
+
+1. Na aba **Contestação**, selecione Mariana Costa e `tx-1002`, descreva a possível duplicidade e clique em **Analisar atendimento**.
 2. Confira cliente, compra, valor, motivo, regras e sugestão de fala. Nenhum caso foi aberto nessa etapa.
 3. Marque a revisão e clique em **Confirmar e registrar solicitação**.
 4. Abra a aba **Protocolos** para ver a tabela de solicitações registradas. Ela mostra protocolo, cliente, compra, motivo, status e data de criação. Filtre por cliente, status ou texto e use **Atualizar lista** para buscar os dados novamente. O filtro inicial **Em aberto** inclui solicitações abertas e em análise. Repetir a confirmação da mesma proposta retorna o mesmo caso.
@@ -66,12 +75,12 @@ flowchart LR
 ```
 
 - **Python:** workflow determinístico, UI HTML/CSS/JS, cliente MCP oficial, validação de configuração, sessões locais, CSRF e adaptador OpenAI.
-- **Go:** SDK MCP oficial, sete tools, valores em centavos, dias corridos no fuso de São Paulo, regras simuladas, transações SQLite e schema versionado.
+- **Go:** SDK MCP oficial, onze tools, valores em centavos, dias corridos no fuso de São Paulo, regras de domínio, transações SQLite e schema versionado.
 - **Escrita:** token de aprovação com validade de cinco minutos, vinculado ao conteúdo, sessão e chave idempotente. Aprovação, idempotência e casos são persistidos. O banco impede dois casos ativos para a mesma compra.
 - **LLM:** uma chamada por briefing, no máximo uma repetição transitória dentro do prazo total. Não recebe tools, credenciais internas, nome ou cartão. Fatos numéricos e próximos passos de ação vêm do código.
 - **Rede:** apenas a UI é publicada, em `127.0.0.1:8000`; MCP fica na rede interna. A aplicação tem uma rede adicional para acessar OpenAI. Containers executam sem privilégios e com healthchecks.
 
-Tools: `get_client_profile`, `get_recent_transactions`, `get_transaction_summary`, `check_dispute_eligibility`, `open_dispute_case`, `get_case_status` e `list_dispute_cases`. O resumo representa as transações disponíveis, não uma fatura.
+Tools de contestação: `get_client_profile`, `get_recent_transactions`, `get_transaction_summary`, `check_dispute_eligibility`, `open_dispute_case`, `get_case_status` e `list_dispute_cases`. Tools de recomendação: `list_card_clients`, `list_card_spend_events`, `get_card_spending_profile` e `rank_card_recommendations`. O resumo de contestação representa as transações disponíveis, não uma fatura.
 
 A aprovação é uma rota interna com credencial diferente da credencial MCP. Não é uma tool oferecida à LLM. A identidade do gerente é simulada: não equivale a autenticação corporativa ou a uma prova criptográfica de consentimento humano.
 

@@ -15,6 +15,14 @@ class Agent:
     def __init__(self, settings, llm, connector=connect, approver=approve):
         self.settings, self.llm, self.connector, self.approver = settings, llm, connector, approver
 
+    async def recommend_card(self, client_id, preference):
+        op = secrets.token_hex(16)
+        async with self.connector(self.settings, op) as client:
+            ranking = await client.call_tool("rank_card_recommendations", {
+                "client_id": client_id, "preference": preference})
+        briefing = await self.llm.generate_card(ranking, op)
+        return {"ranking": ranking, "briefing": asdict(briefing)}
+
     async def prepare(self, client_id, transaction_id, reason, session_id):
         reason = reason.strip()
         if not 3 <= len(reason) <= 280:

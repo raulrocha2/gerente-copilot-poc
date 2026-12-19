@@ -1,6 +1,6 @@
 # Plano de evolução da POC: Gerente Copilot
 
-Status: plano original aprovado e implementado em grande parte. A seção 12 registra o estado da entrega; os diagnósticos e checklists abaixo preservam a referência inicial. Consulte `validation.md` para evidências atuais.
+Status: o plano original de contestação foi implementado e preservado como referência histórica abaixo. A evolução aprovada em dezembro de 2026 tornou a recomendação de cartões o fluxo principal; a seção 13 registra a arquitetura e os critérios dessa evolução. Consulte `validation.md` para evidências anteriores e `README.md` para a operação atual.
 
 ## 1. Decisão principal
 
@@ -282,3 +282,13 @@ Implementados: domínio Go persistente em SQLite, MCP oficial via Streamable HTT
 Os testes unitários usam respostas simuladas da LLM. O modo inicial é offline para permitir subida sem chave, claramente identificado na tela. A avaliação com OpenAI real, escolha final do modelo e revisão humana das falas dependem de `OPENAI_API_KEY` e `OPENAI_MODEL` configurados. Não foram substituídos por uma alegação de qualidade baseada em testes offline.
 
 A apresentação foi organizada como roteiro Markdown e perguntas; ensaio pessoal, publicação/organização de commits no GitHub e envio do link continuam como preparação do candidato. A validação funcional e os limites estão em [validation.md](validation.md).
+
+## 13. Evolução implementada: recomendação de cartões
+
+**Caso de uso:** o gerente seleciona um cliente, confere seu histórico de 12 meses e a preferência declarada e recebe uma comparação de quatro produtos. Fernanda concentra compras internacionais e recebe Global Cashback; Ricardo tem gastos recorrentes com passagens e hospedagem e recebe Viajante Milhas; Beatriz prefere não pagar anuidade e recebe Essencial. A aba de contestação e os protocolos permanecem disponíveis.
+
+**Dados e cálculo:** o seed versionado cria três clientes e 144 compras por cliente, com datas, país, categoria, valor e estado. O Go calcula gastos mensais, categorias, compras internacionais e viagens a partir de compras liquidadas. Cada produto tem benefício e anuidade explícitos. A classificação compara o benefício líquido anual estimado, respeita a preferência escolhida e não recomenda quando não há histórico ou benefício positivo. Para comparação, cada ponto vale R$ 0,01.
+
+**Arquitetura:** a UI chama o agente Python, que consulta `list_card_clients`, `list_card_spend_events`, `get_card_spending_profile` e `rank_card_recommendations` no MCP Go. O Python envia somente agregados e a classificação à OpenAI para redigir a explicação. O produto indicado e os números são definidos em Go; o texto retornado é validado e pode ser substituído por um texto determinístico identificado. O SQLite preserva a massa e os protocolos entre reinícios. Docker Compose sobe Python e Go.
+
+**Critérios de aceite:** três recomendações esperadas; preferência alternativa altera a escolha quando cabível; compras pendentes ou estornadas não entram no cálculo; filtros e paginação consultam o histórico; ausência de histórico não gera indicação; uma resposta real da OpenAI é exibida com sua fonte; contestação e protocolos continuam operacionais. A UI apresenta a experiência como atendimento comum. Documentação e apresentação informam que os dados e condições são gerados para este projeto e que não existe integração bancária ou oferta contratual.
