@@ -8,6 +8,7 @@ import httpx
 from mcp import ClientSession
 from mcp.client.streamable_http import streamablehttp_client
 from audit import emit
+from telemetry import current, telemetry
 
 
 class MCPError(RuntimeError):
@@ -22,6 +23,7 @@ class MCPClient:
     async def call_tool(self, name, arguments):
         start = time.monotonic()
         error = True
+        error_code = None
         try:
             result = await self.session.call_tool(name, arguments)
             if result.isError:
@@ -32,9 +34,14 @@ class MCPClient:
                 data = json.loads(next(c.text for c in result.content if c.type == "text"))
             error = False
             return data
+        except Exception as exc:
+            error_code = type(exc).__name__
+            raise
         finally:
             emit("tool_call", operation_id=self.operation_id, tool=name,
                  latency_ms=round((time.monotonic()-start)*1000, 2), is_error=error)
+            telemetry.step(current(), "mcp", name, start, status="error" if error else "success",
+                           error_code=error_code)
 
 
 @asynccontextmanager
@@ -62,6 +69,8 @@ async def connect(settings, operation_id):
 
 async def approve(settings, proposal):
     url = settings.mcp_url.rsplit("/", 1)[0] + "/internal/approvals"
+    start = time.monotonic()
+    error_code = None
     try:
         async with httpx.AsyncClient(timeout=10) as client:
             response = await client.post(url, json=proposal,
@@ -71,4 +80,11 @@ async def approve(settings, proposal):
                 raise MCPError("Aprovação recusada. Prepare novamente e confira a elegibilidade.")
             return response.json()["approval_token"]
     except httpx.HTTPError as exc:
+        error_code = type(exc).__name__
         raise MCPError("Não foi possível registrar a aprovação. Tente novamente.") from exc
+    except Exception as exc:
+        error_code = type(exc).__name__
+        raise
+    finally:
+        telemetry.step(current(), "approval", "register_approval", start,
+                       status="error" if error_code else "success", error_code=error_code)

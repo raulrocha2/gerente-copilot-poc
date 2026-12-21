@@ -9,6 +9,7 @@ from audit import emit
 from config import Settings
 from llm import BriefingService
 from mcp_client import connect, approve, MCPError
+from telemetry import operation_id
 
 
 class Agent:
@@ -16,27 +17,27 @@ class Agent:
         self.settings, self.llm, self.connector, self.approver = settings, llm, connector, approver
 
     async def recommend_card(self, client_id):
-        op = secrets.token_hex(16)
+        op = operation_id()
         async with self.connector(self.settings, op) as client:
             ranking = await client.call_tool("rank_card_recommendations", {"client_id": client_id})
         briefing = await self.llm.generate_card(ranking, op)
         return {"ranking": ranking, "briefing": asdict(briefing)}
 
     async def chat_reply(self, client_id, question, history):
-        op = secrets.token_hex(16)
+        op = operation_id()
         async with self.connector(self.settings, op) as client:
             profile = await client.call_tool("get_client_profile", {"client_id": client_id})
             ranking = await client.call_tool("rank_card_recommendations", {"client_id": client_id})
             transactions = await client.call_tool("get_recent_transactions", {"client_id": client_id, "limit": 50})
             summary = await client.call_tool("get_transaction_summary", {"client_id": client_id})
-            cases = await client.call_tool("list_dispute_cases", {"client_id": client_id})
+            protocols = await client.call_tool("list_customer_protocols", {"client_id": client_id})
         context = {"profile": {"name": profile["name"], "segment": profile["segment"]},
                    "spending": ranking["profile"], "cards": ranking["cards"],
                    "current_card_id": ranking["current_card_id"],
                    "recommended_id": ranking["recommended_id"],
                    "estimated_gain_cents": ranking["estimated_gain_cents"],
                    "transactions": transactions["transactions"], "transaction_summary": summary,
-                   "cases": cases["cases"]}
+                   "protocols": protocols["protocols"]}
         context["spending"] = {key: context["spending"][key] for key in
                                ("period_start", "period_end", "settled_count", "total_spend_cents",
                                 "international_spend_cents", "travel_spend_cents", "monthly", "categories")}
@@ -49,7 +50,7 @@ class Agent:
         reason = reason.strip()
         if not 3 <= len(reason) <= 280:
             raise ValueError("Relato deve conter entre 3 e 280 caracteres")
-        op = secrets.token_hex(16)
+        op = operation_id()
         emit("flow_state", operation_id=op, state="IDENTIFY")
         async with self.connector(self.settings, op) as client:
             profile = await client.call_tool("get_client_profile", {"client_id": client_id})

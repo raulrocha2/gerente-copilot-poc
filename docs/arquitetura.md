@@ -29,7 +29,7 @@ flowchart LR
 
 - **Interface web e API Python:** recebem as ações do gerente, guardam a memória temporária do chat por sessão e apresentam os dados e textos retornados pelo agente.
 - **Agente Python:** segue fluxos programados para escolher quais ferramentas MCP chamar. Reúne os resultados e seleciona o contexto enviado à OpenAI. A OpenAI não escolhe nem chama ferramentas MCP diretamente.
-- **Servidor MCP em Go:** consulta o banco, aplica as regras de contestação e calcula o benefício estimado dos cartões. O banco SQLite persiste clientes, compras e protocolos.
+- **Servidor MCP em Go:** consulta o banco, aplica as regras de contestação, calcula o benefício estimado dos cartões e reúne protocolos de contestação e solicitações de cartão. O banco SQLite persiste clientes, compras e protocolos.
 - **OpenAI:** redige a explicação da recomendação, respostas do chat e sugestões de fala a partir do contexto fornecido pelo Python. Não acessa diretamente o MCP nem o banco.
 
 ## O que significa “resultado para revisão”
@@ -37,7 +37,7 @@ flowchart LR
 É a resposta que a API Python devolve à interface para o gerente ler. Não é um serviço separado nem implica uma alteração automática nos dados.
 
 - **Recomendação:** mostra o cartão atual, o cartão indicado, o ganho estimado calculado no Go e a explicação da IA. Nenhum cartão é trocado.
-- **Chat:** mostra a resposta da IA na conversa. A cada pergunta, o Python consulta dados atuais no MCP e inclui até oito interações anteriores da sessão.
+- **Chat:** mostra a resposta da IA na conversa. A cada pergunta, o Python consulta dados atuais no MCP, inclusive protocolos de contestação, segunda via e troca, e inclui até oito interações anteriores da sessão.
 - **Contestação:** mostra os fatos da compra, a elegibilidade calculada no Go e a sugestão de fala. O protocolo só é registrado após revisão e confirmação explícitas do gerente; nesse momento, o Python obtém uma aprovação no endpoint interno e chama a ferramenta MCP de abertura do caso.
 
 Assim, a seta final do diagrama representa `agente Python → API web Python → navegador`: dados estruturados e texto seguem para exibição e revisão pelo gerente.

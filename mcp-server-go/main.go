@@ -68,6 +68,10 @@ func makeMCP(s *Store) *mcp.Server {
 		cases, err := s.ListCases(a.ClientID)
 		return map[string]any{"cases": cases}, err
 	})
+	register(server, "list_customer_protocols", "Lista contestações e solicitações de cartões do cliente; pedidos pendentes não representam troca ou emissão concluída.", func(a ClientArgs) (map[string]any, error) {
+		protocols, err := s.ListCustomerProtocols(a.ClientID)
+		return map[string]any{"protocols": protocols}, err
+	})
 	register(server, "list_card_clients", "Lista clientes para análise de cartões.", func(_ struct{}) (map[string]any, error) {
 		clients, err := s.ListCardClients()
 		return map[string]any{"clients": clients}, err

@@ -225,7 +225,7 @@ func TestPersistenceAndSeed(t *testing.T) {
 	}
 	var count int
 	s.db.QueryRow("SELECT count(*) FROM transactions").Scan(&count)
-	if count != 11 {
+	if count != 21 {
 		t.Fatalf("seed duplicated: %d", count)
 	}
 }
@@ -315,15 +315,15 @@ func TestMCPProtocolAndSchemas(t *testing.T) {
 func TestListCasesByClient(t *testing.T) {
 	s := fixedStore(t)
 	cases, err := s.ListCases("cli-002")
-	if err != nil || len(cases) != 0 {
-		t.Fatalf("expected empty list: %+v %v", cases, err)
+	if err != nil || len(cases) != 2 {
+		t.Fatalf("expected seeded disputes: %+v %v", cases, err)
 	}
 	created, err := s.OpenDispute(authorized(t, s, proposal("tx-1002")))
 	if err != nil {
 		t.Fatal(err)
 	}
 	cases, err = s.ListCases("cli-001")
-	if err != nil || len(cases) != 2 || cases[0].ID != created.ID {
+	if err != nil || len(cases) != 4 || cases[0].ID != created.ID {
 		t.Fatalf("expected newest first: %+v %v", cases, err)
 	}
 	for _, c := range cases {
@@ -332,7 +332,7 @@ func TestListCasesByClient(t *testing.T) {
 		}
 	}
 	cases, err = s.ListCases("cli-002")
-	if err != nil || len(cases) != 0 {
+	if err != nil || len(cases) != 2 {
 		t.Fatal("cross-client list leaked")
 	}
 	if _, err = s.ListCases("unknown"); err == nil {

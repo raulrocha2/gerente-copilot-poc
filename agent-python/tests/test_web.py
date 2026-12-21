@@ -8,6 +8,7 @@ from agent import Agent
 from config import Settings
 from web import create_app
 from llm import LLMConfigurationError
+from telemetry import telemetry
 
 
 class WebTests(unittest.TestCase):
@@ -90,3 +91,31 @@ class WebTests(unittest.TestCase):
         response = self.client.post('/api/chat/cli-101/messages', json={'question':'Qual cartão atual?'}, headers=self.headers)
         self.assertEqual(response.status_code, 503)
         self.assertEqual(self.client.get('/api/chat/cli-101').json()['messages'], [])
+
+    def test_observability_records_metadata_only_and_filters(self):
+        telemetry.items.clear()
+        self.agent.chat_reply.return_value = {'answer':'O cartão atual é Essencial.', 'sources':['cards']}
+        question = 'Qual é o cartão atual do cliente?'
+        sent = self.client.post('/api/chat/cli-101/messages', json={'question':question}, headers=self.headers)
+        self.assertEqual(sent.status_code, 200)
+        rows = self.client.get('/api/observability/executions?flow=chat').json()
+        self.assertEqual(rows['total'], 1)
+        self.assertEqual(rows['items'][0]['status'], 'success')
+        detail = self.client.get('/api/observability/executions/' + rows['items'][0]['id']).json()
+        self.assertEqual(detail['flow'], 'chat')
+        self.assertNotIn(question, str(detail))
+        self.assertNotIn('cli-101', str(detail))
+        self.assertEqual(self.client.get('/api/observability/summary').json()['flows']['chat']['count'], 1)
+        self.assertEqual(self.client.get('/api/observability/executions?flow=chat').json()['total'], 1)
+
+    def test_confirm_has_its_own_execution_without_openai(self):
+        telemetry.items.clear()
+        p = {'operation_id': 'b'*32, 'state': 'WAIT_CONFIRMATION', 'context': {}, 'briefing': {}, 'case': None,
+             'proposal': {'session_id': self.client.cookies.get('copilot_session')}}
+        self.agent.prepare.return_value = p
+        self.assertEqual(self.client.post('/api/prepare', json=self.body, headers=self.headers).status_code, 200)
+        self.assertEqual(self.client.post('/api/confirm', json={'operation_id': 'b'*32}, headers=self.headers).status_code, 200)
+        rows = self.client.get('/api/observability/executions?flow=dispute_confirm').json()
+        self.assertEqual(rows['total'], 1)
+        self.assertEqual(rows['items'][0]['status'], 'success')
+        self.assertIsNone(rows['items'][0]['input_tokens'])

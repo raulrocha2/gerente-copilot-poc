@@ -55,7 +55,7 @@ func TestCardMigrationPreservesCases(t *testing.T) {
 		t.Fatal(err)
 	}
 	cases, err := s.ListCases("cli-001")
-	if err != nil || len(cases) != 1 {
+	if err != nil || len(cases) != 3 {
 		t.Fatalf("before reopen: %v %v", cases, err)
 	}
 	s.db.Close()
@@ -65,7 +65,13 @@ func TestCardMigrationPreservesCases(t *testing.T) {
 	}
 	defer s.db.Close()
 	cases, err = s.ListCases("cli-001")
-	if err != nil || len(cases) != 1 || cases[0].ID != "case-0999" {
+	foundOriginal := false
+	for _, c := range cases {
+		if c.ID == "case-0999" {
+			foundOriginal = true
+		}
+	}
+	if err != nil || len(cases) != 3 || !foundOriginal {
 		t.Fatalf("after reopen: %v %v", cases, err)
 	}
 	page, err := s.ListCardEvents("cli-101", 20, 0, "", "")
@@ -83,7 +89,13 @@ func TestCardMigrationPreservesCases(t *testing.T) {
 	}
 	for id, txid := range map[string]string{"cli-101": "tx-3001", "cli-102": "tx-4001", "cli-103": "tx-5001"} {
 		txs, err := s.RecentTransactions(id, 50)
-		if err != nil || len(txs) != 1 || txs[0].ID != txid {
+		foundOriginal := false
+		for _, tx := range txs {
+			if tx.ID == txid {
+				foundOriginal = true
+			}
+		}
+		if err != nil || len(txs) != 3 || !foundOriginal {
 			t.Fatalf("unified transactions %s: %v %v", id, txs, err)
 		}
 	}

@@ -15,6 +15,7 @@ from agent import Agent, public_result
 from config import Settings
 from llm import BriefingService, LLMConfigurationError
 from mcp_client import MCPError, connect
+from telemetry import activate, reset, telemetry
 
 ROOT = Path(__file__).resolve().parent
 
@@ -59,6 +60,14 @@ def create_app(settings=None, agent_override=None):
 
     @app.middleware("http")
     async def safety_headers(request, call_next):
+        flows = {"/api/card-recommendations": "recommendation", "/api/prepare": "dispute_prepare",
+                 "/api/confirm": "dispute_confirm"}
+        path = request.url.path
+        flow = flows.get(path)
+        if path.startswith("/api/chat/") and path.endswith("/messages") and request.method == "POST":
+            flow = "chat"
+        item = telemetry.begin(flow) if flow and request.method == "POST" else None
+        token = activate(item) if item else None
         if request.method == "POST":
             # Limit streaming bodies too; a Content-Length check alone is insufficient.
             size = 0
@@ -66,10 +75,23 @@ def create_app(settings=None, agent_override=None):
             async for chunk in request.stream():
                 size += len(chunk)
                 if size > 4096:
+                    if item:
+                        telemetry.finish(item, "error")
+                        reset(token)
                     return JSONResponse({"detail": "Requisição muito grande"}, status_code=413)
                 chunks.append(chunk)
             request._body = b"".join(chunks)
-        response = await call_next(request)
+        try:
+            response = await call_next(request)
+            if item:
+                telemetry.finish(item, "error" if response.status_code >= 400 else "success")
+        except BaseException:
+            if item:
+                telemetry.finish(item, "error")
+            raise
+        finally:
+            if token:
+                reset(token)
         response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
@@ -138,6 +160,31 @@ def create_app(settings=None, agent_override=None):
         response = JSONResponse({"csrf": sessions[sid]["csrf"], "llm_mode": request.app.state.settings.mode})
         response.set_cookie("copilot_session", sid, httponly=True, samesite="strict", max_age=3600)
         return response
+
+    @app.get("/api/observability/summary")
+    async def observability_summary(request: Request):
+        session(request)
+        return telemetry.summary()
+
+    @app.get("/api/observability/executions")
+    async def observability_executions(request: Request, flow: str = "", status: str = "",
+                                       limit: int = Query(50, ge=1, le=100), offset: int = Query(0, ge=0)):
+        session(request)
+        if flow and flow not in {"chat", "recommendation", "dispute_prepare", "dispute_confirm"}:
+            raise HTTPException(422, "Fluxo inválido")
+        if status and status not in {"running", "success", "error", "fallback"}:
+            raise HTTPException(422, "Estado inválido")
+        return telemetry.list(flow, status, limit, offset)
+
+    @app.get("/api/observability/executions/{execution_id}")
+    async def observability_execution(execution_id: str, request: Request):
+        session(request)
+        if len(execution_id) != 32 or any(char not in "0123456789abcdef" for char in execution_id):
+            raise HTTPException(404, "Execução não encontrada")
+        result = telemetry.detail(execution_id)
+        if result is None:
+            raise HTTPException(404, "Execução não encontrada")
+        return result
 
     @app.get("/api/transactions/{client_id}")
     async def transactions(client_id: str, request: Request):
@@ -214,6 +261,12 @@ def create_app(settings=None, agent_override=None):
         session(request)
         async with connect(request.app.state.settings, secrets.token_hex(16)) as client:
             return await client.call_tool("list_dispute_cases", {"client_id": client_id})
+
+    @app.get("/api/protocols/{client_id}")
+    async def list_protocols(client_id: str, request: Request):
+        session(request)
+        async with connect(request.app.state.settings, secrets.token_hex(16)) as client:
+            return await client.call_tool("list_customer_protocols", {"client_id": client_id})
 
     @app.get("/api/cases/{client_id}/{case_id}")
     async def status(client_id: str, case_id: str, request: Request):

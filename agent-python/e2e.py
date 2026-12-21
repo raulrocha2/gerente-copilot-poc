@@ -17,7 +17,7 @@ async def main():
     async with connect(settings, 'e2e-'+secrets.token_hex(8)) as client:
         tools = await client.session.list_tools()
         names = {tool.name for tool in tools.tools}
-        assert len(names) == 11
+        assert len(names) == 12
         assert {"list_card_clients", "list_card_spend_events", "get_card_spending_profile", "rank_card_recommendations"} <= names
         try:
             await client.call_tool('open_dispute_case', {'client_id':'cli-001','transaction_id':'tx-1002','reason':'Duplicidade',
@@ -45,6 +45,10 @@ async def main():
         assert all(item['client_id']=='cli-001' for item in listed)
         other_cases=(await web.get('/api/cases/cli-002')).json()['cases']
         assert case['id'] not in [item['id'] for item in other_cases]
+        protocols=(await web.get('/api/protocols/cli-001')).json()['protocols']
+        assert {'purchase_dispute','card_reissue','card_change'} <= {item['type'] for item in protocols}
+        assert case['id'] in [item['id'] for item in protocols]
+        assert all(item['client_id']=='cli-001' for item in protocols)
         again=await web.post('/api/confirm',json={'operation_id':p['operation_id']},headers=headers)
         assert again.json()['case']['id']==case['id']
         for tid in ['tx-1002','tx-1003','tx-1004','tx-1005','tx-1007']:

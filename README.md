@@ -49,19 +49,25 @@ O Go calcula os agregados e a ordem dos produtos apenas com compras liquidadas. 
 
 ## Chat por cliente
 
-Na aba **Chat**, selecione um dos cinco clientes e pergunte, por exemplo, “Qual é o cartão atual e por que valeria trocar?” ou “Quais protocolos estão abertos?”. O Python consulta dados atualizados no MCP para cada resposta: perfil agregado e cartões, compras disponíveis para contestação e protocolos. As 144 compras individuais do histórico anual não são enviadas à OpenAI.
+Na aba **Chat**, selecione um dos cinco clientes e pergunte, por exemplo, “Qual é o cartão atual e por que valeria trocar?”, “Quais contestações estão abertas?” ou “A segunda via já foi emitida?”. O Python consulta dados atualizados no MCP para cada resposta: perfil agregado e cartões, compras disponíveis para contestação e protocolos de contestação, segunda via e troca de cartão. As 144 compras individuais do histórico anual não são enviadas à OpenAI. Uma solicitação de troca ou segunda via em aberto não significa que o cartão foi alterado ou emitido.
 
 A conversa guarda as últimas oito perguntas e respostas por cliente durante a sessão de uma hora. A memória fica apenas no processo Python e se perde ao reiniciar a aplicação. As chamadas usam `store=False`. O botão **Limpar conversa** apaga o histórico daquele cliente na sessão atual. Em modo offline ou falha da OpenAI, o chat mostra o erro e não acrescenta uma resposta à memória. O chat não registra contestação nem altera cartão.
+
+## Observabilidade
+
+A aba **Observabilidade** mostra as execuções de chat, recomendação e contestação. É possível filtrar por fluxo e resultado, abrir uma execução e ver a duração de cada chamada MCP e OpenAI, o modelo, o código de erro e os tokens informados pela API. A confirmação de contestação aparece como execução separada. O ID da execução permite correlacionar as etapas com os logs do Go.
+
+O painel guarda até 500 execuções em memória e limpa o histórico ao reiniciar o container da aplicação. Ele não grava perguntas, prompts, respostas, dados de clientes ou argumentos das ferramentas. Tokens não informados aparecem como indisponíveis. A coleta não altera o resultado do atendimento.
 
 ## Contestação e protocolos
 
 1. Na aba **Contestação**, selecione Mariana Costa e `tx-1002`, descreva a possível duplicidade e clique em **Analisar atendimento**.
 2. Confira cliente, compra, valor, motivo, regras e sugestão de fala. Nenhum caso foi aberto nessa etapa.
 3. Marque a revisão e clique em **Confirmar e registrar solicitação**.
-4. Abra a aba **Protocolos** para ver a tabela de solicitações registradas. Ela mostra protocolo, cliente, compra, motivo, status e data de criação. Filtre por cliente, status ou texto e use **Atualizar lista** para buscar os dados novamente. O filtro inicial **Em aberto** inclui solicitações abertas e em análise. Repetir a confirmação da mesma proposta retorna o mesmo caso.
+4. Abra a aba **Protocolos** para ver contestações, pedidos de segunda via e solicitações de troca. A tabela mostra protocolo, cliente, tipo, referência, descrição, status e data de criação. Filtre por cliente, tipo, status ou texto e use **Atualizar lista** para buscar os dados novamente. O filtro inicial **Em aberto** inclui solicitações abertas e em análise. Repetir a confirmação da mesma proposta retorna o mesmo caso.
 5. Teste `tx-1003` (prazo), `tx-1004` (pendente), `tx-1005` (já contestada), `tx-1006` (injection em compra elegível) e `tx-1007` (estornada).
 
-As compras elegíveis deixam de ser elegíveis depois de uma contestação ativa. O seed é criado uma única vez, com datas relativas à criação do banco. Reiniciar containers preserva dados e datas; não renova fixtures automaticamente.
+As compras elegíveis deixam de ser elegíveis depois de uma contestação ativa. A migração versionada acrescenta dez contestações e dez solicitações de cartão aos cinco clientes, preservando protocolos existentes. Os registros são criados uma única vez, com datas relativas à migração; reiniciar containers preserva dados e datas.
 
 A CLI usa o mesmo serviço de aplicação e pede confirmação **após** imprimir o contexto:
 
@@ -81,12 +87,12 @@ flowchart LR
 ```
 
 - **Python:** workflow determinístico, UI HTML/CSS/JS, cliente MCP oficial, validação de configuração, sessões locais, CSRF e adaptador OpenAI.
-- **Go:** SDK MCP oficial, onze tools, valores em centavos, dias corridos no fuso de São Paulo, regras de domínio, transações SQLite e schema versionado.
+- **Go:** SDK MCP oficial, doze tools, valores em centavos, dias corridos no fuso de São Paulo, regras de domínio, transações SQLite e schema versionado.
 - **Escrita:** token de aprovação com validade de cinco minutos, vinculado ao conteúdo, sessão e chave idempotente. Aprovação, idempotência e casos são persistidos. O banco impede dois casos ativos para a mesma compra.
 - **LLM:** uma chamada por briefing, no máximo uma repetição transitória dentro do prazo total. Na recomendação, recebe agregados de compras e o catálogo calculado, sem nome do cliente ou compras individuais; na contestação, recebe apenas os fatos necessários à fala. Não recebe tools ou credenciais internas. Fatos numéricos e próximos passos de ação vêm do código.
 - **Rede:** apenas a UI é publicada, em `127.0.0.1:8000`; MCP fica na rede interna. A aplicação tem uma rede adicional para acessar OpenAI. Containers executam sem privilégios e com healthchecks.
 
-Tools de contestação: `get_client_profile`, `get_recent_transactions`, `get_transaction_summary`, `check_dispute_eligibility`, `open_dispute_case`, `get_case_status` e `list_dispute_cases`. Tools de recomendação: `list_card_clients`, `list_card_spend_events`, `get_card_spending_profile` e `rank_card_recommendations`. O resumo de contestação representa as transações disponíveis, não uma fatura.
+Tools de contestação: `get_client_profile`, `get_recent_transactions`, `get_transaction_summary`, `check_dispute_eligibility`, `open_dispute_case`, `get_case_status` e `list_dispute_cases`. A consulta `list_customer_protocols` reúne contestações, pedidos de segunda via e solicitações de troca para a interface e o chat. Tools de recomendação: `list_card_clients`, `list_card_spend_events`, `get_card_spending_profile` e `rank_card_recommendations`. O resumo de contestação representa as transações disponíveis, não uma fatura.
 
 A aprovação é uma rota interna com credencial diferente da credencial MCP. Não é uma tool oferecida à LLM. A identidade do gerente é simulada: não equivale a autenticação corporativa ou a uma prova criptográfica de consentimento humano.
 

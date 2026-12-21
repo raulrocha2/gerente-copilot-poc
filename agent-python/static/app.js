@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-let csrf = '', current = null, transactionRequest = 0, caseRequest = 0, clients = [], allCases = [];
+let csrf = '', current = null, transactionRequest = 0, caseRequest = 0, clients = [], allProtocols = [];
 let cardClients = [], historyOffset = 0, historyRequest = 0, recommendationRequest = 0, chatRequest = 0;
 let chatMessages = [], chatPending = null, chatError = null;
 const searchText = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -30,18 +30,24 @@ async function loadTransactions() {
   if (data.transactions.some(t => t.id === 'tx-1002')) $('transaction').value = 'tx-1002';
 }
 function renderCases() {
-  const clientId = $('protocol-client').value, status = $('protocol-status').value;
+  const clientId = $('protocol-client').value, type = $('protocol-type').value, status = $('protocol-status').value;
   const query = searchText($('protocol-search').value.trim());
-  const visible = allCases.filter(item =>
+  const typeLabels = {purchase_dispute:'Contestação', card_reissue:'Segunda via', card_change:'Troca de cartão'};
+  const cardLabels = {essencial:'Essencial', 'cotidiano-cashback':'Cotidiano Cashback', 'global-cashback':'Global Cashback', 'viajante-milhas':'Viajante Milhas'};
+  const reference = item => item.transaction_id || (item.requested_card_id ?
+    `${cardLabels[item.current_card_id] || item.current_card_id} → ${cardLabels[item.requested_card_id] || item.requested_card_id}` :
+    cardLabels[item.current_card_id] || item.current_card_id || '—');
+  const visible = allProtocols.filter(item =>
     (!clientId || item.client_id === clientId) &&
+    (type === 'all' || item.type === type) &&
     (status === 'all' || (status === 'active' ? ['open', 'under_review'].includes(item.status) : item.status === status)) &&
-    searchText(`${item.id} ${item.transaction_id} ${item.reason} ${clients.find(client => client.id === item.client_id)?.name || item.client_id}`).includes(query)
+    searchText(`${item.id} ${typeLabels[item.type]} ${reference(item)} ${item.description} ${clients.find(client => client.id === item.client_id)?.name || item.client_id}`).includes(query)
   );
   $('protocol-rows').replaceChildren();
   for (const item of visible) {
     const row = document.createElement('tr');
     const values = [item.id, clients.find(client => client.id === item.client_id)?.name || item.client_id,
-      item.transaction_id, item.reason, statusLabel(item.status), new Date(item.created_at).toLocaleString('pt-BR')];
+      typeLabels[item.type] || item.type, reference(item), item.description, statusLabel(item.status), new Date(item.created_at).toLocaleString('pt-BR')];
     values.forEach((value, index) => {
       const cell = document.createElement(index === 0 ? 'th' : 'td');
       if (index === 0) cell.scope = 'row';
@@ -52,11 +58,11 @@ function renderCases() {
   }
   if (!visible.length) {
     const row = document.createElement('tr'), cell = document.createElement('td');
-    cell.colSpan = 6; cell.className = 'protocol-empty';
+    cell.colSpan = 7; cell.className = 'protocol-empty';
     cell.textContent = 'Nenhum protocolo encontrado para os filtros selecionados.';
     row.append(cell); $('protocol-rows').append(row);
   }
-  $('protocol-count').textContent = `${visible.length} de ${allCases.length} protocolos`;
+  $('protocol-count').textContent = `${visible.length} de ${allProtocols.length} protocolos`;
 }
 async function loadCases() {
   const requestId = ++caseRequest;
@@ -64,9 +70,9 @@ async function loadCases() {
   $('protocol-count').textContent = 'Carregando protocolos…';
   $('refresh-protocols').disabled = true;
   try {
-    const results = await Promise.all(clients.map(client => api('/api/cases/' + encodeURIComponent(client.id))));
+    const results = await Promise.all(clients.map(client => api('/api/protocols/' + encodeURIComponent(client.id))));
     if (requestId !== caseRequest) return;
-    allCases = results.flatMap(result => result.cases).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+    allProtocols = results.flatMap(result => result.protocols).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
     renderCases();
   } catch (error) {
     if (requestId !== caseRequest) return;
@@ -187,15 +193,79 @@ function selectTab(name) {
   $('chat-intro').hidden = !chat;
   $('chat-view').hidden = !chat;
   $('protocols-intro').hidden = name !== 'protocols';
+  $('observability-intro').hidden = name !== 'observability';
   $('attendance-view').hidden = !attendance;
   $('protocols-view').hidden = name !== 'protocols';
+  $('observability-view').hidden = name !== 'observability';
   $('tab-recommendation').setAttribute('aria-selected', String(recommendation));
   $('tab-attendance').setAttribute('aria-selected', String(attendance));
   $('tab-chat').setAttribute('aria-selected', String(chat));
   $('tab-protocols').setAttribute('aria-selected', String(name === 'protocols'));
+  $('tab-observability').setAttribute('aria-selected', String(name === 'observability'));
   if (name === 'protocols') loadCases();
   if (chat) loadChat();
+  if (name === 'observability') loadObservability();
 }
+
+const observabilityFlow = {chat:'Chat',recommendation:'Recomendação',dispute_prepare:'Preparar contestação',dispute_confirm:'Confirmar contestação'};
+const observabilityStatus = {running:'Em andamento',success:'Sucesso',error:'Erro',fallback:'Texto determinístico'};
+let observabilityOffset = 0;
+function tokenLabel(item) {
+  return item.input_tokens == null && item.output_tokens == null ? 'Indisponível' : `${item.input_tokens ?? '?'} entrada / ${item.output_tokens ?? '?'} saída`;
+}
+function metric(label, value) {
+  const box = document.createElement('div'); box.className = 'observability-metric';
+  const name = document.createElement('span'); name.textContent = label;
+  const number = document.createElement('strong'); number.textContent = value;
+  box.append(name, number); return box;
+}
+async function loadObservability() {
+  try {
+    const params = new URLSearchParams({limit:'20',offset:String(observabilityOffset)});
+    if ($('observability-flow').value) params.set('flow', $('observability-flow').value);
+    if ($('observability-status').value) params.set('status', $('observability-status').value);
+    const [summary, list] = await Promise.all([api('/api/observability/summary'), api('/api/observability/executions?' + params)]);
+    const flows = Object.values(summary.flows);
+    $('observability-summary').replaceChildren(metric('Execuções', String(summary.total)),
+      metric('Erros', String(flows.reduce((sum, flow) => sum + flow.errors, 0))),
+      metric('Fallbacks', String(flows.reduce((sum, flow) => sum + flow.fallbacks, 0))),
+      metric('Tokens de entrada', String(flows.reduce((sum, flow) => sum + flow.input_tokens, 0))),
+      metric('Tokens de saída', String(flows.reduce((sum, flow) => sum + flow.output_tokens, 0))));
+    $('observability-count').textContent = `${list.total} execução(ões) · tempos médios: ${Object.entries(summary.flows).filter(([, value]) => value.average_ms != null).map(([key, value]) => `${observabilityFlow[key]} ${value.average_ms} ms`).join(' · ') || 'sem dados'}`;
+    $('observability-rows').replaceChildren();
+    for (const item of list.items) {
+      const row = document.createElement('tr');
+      for (const value of [new Date(item.started_at).toLocaleString('pt-BR'), observabilityFlow[item.flow], observabilityStatus[item.status], item.duration_ms == null ? 'Em andamento' : `${item.duration_ms} ms`, tokenLabel(item)]) {
+        const cell = document.createElement('td'); cell.textContent = value; row.append(cell);
+      }
+      const cell = document.createElement('td'); const button = document.createElement('button'); button.type = 'button'; button.className = 'secondary'; button.textContent = 'Abrir';
+      button.addEventListener('click', () => showObservabilityDetail(item.id)); cell.append(button); row.append(cell); $('observability-rows').append(row);
+    }
+    if (!list.items.length) { const row = document.createElement('tr'); const cell = document.createElement('td'); cell.colSpan = 6; cell.className = 'protocol-empty'; cell.textContent = 'Nenhuma execução encontrada.'; row.append(cell); $('observability-rows').append(row); }
+    $('observability-prev').disabled = observabilityOffset === 0;
+    $('observability-next').disabled = observabilityOffset + list.items.length >= list.total;
+  } catch (error) { $('observability-count').textContent = error.message; }
+}
+async function showObservabilityDetail(id) {
+  try {
+    const item = await api('/api/observability/executions/' + encodeURIComponent(id));
+    const panel = $('observability-detail'); panel.hidden = false; panel.replaceChildren();
+    const title = document.createElement('h3'); title.textContent = `${observabilityFlow[item.flow]} · ${observabilityStatus[item.status]} · ${item.duration_ms ?? '…'} ms`;
+    const identifier = document.createElement('p'); identifier.className = 'hint'; identifier.textContent = `ID da execução: ${item.id} · Tokens: ${tokenLabel(item)}`;
+    panel.append(title, identifier);
+    for (const step of item.steps) {
+      const entry = document.createElement('div'); entry.className = 'observability-step';
+      const heading = document.createElement('strong'); heading.textContent = `${{mcp:'MCP',openai:'OpenAI',approval:'Aprovação'}[step.kind] || step.kind} · ${step.name}`;
+      const detail = document.createElement('span'); detail.textContent = `${step.offset_ms}–${(step.offset_ms + step.duration_ms).toFixed(2)} ms · ${observabilityStatus[step.status] || step.status} · ${step.duration_ms} ms${step.model ? ' · ' + step.model : ''}${step.error_code ? ' · ' + step.error_code : ''}${step.kind === 'openai' ? ' · tokens: ' + tokenLabel(step) : ''}`;
+      entry.append(heading, detail); panel.append(entry);
+    }
+  } catch (error) { $('observability-detail').textContent = error.message; $('observability-detail').hidden = false; }
+}
+$('tab-observability').addEventListener('click', () => selectTab('observability'));
+$('observability-refresh').addEventListener('click', loadObservability);
+for (const id of ['observability-flow','observability-status']) $(id).addEventListener('change', () => { observabilityOffset = 0; loadObservability(); });
+$('observability-prev').addEventListener('click', () => { observabilityOffset = Math.max(0, observabilityOffset - 20); loadObservability(); });
+$('observability-next').addEventListener('click', () => { observabilityOffset += 20; loadObservability(); });
 
 function appendChatEntry(kind, value) {
   const entry = document.createElement('div'); entry.className = 'chat-entry ' + kind;
@@ -336,7 +406,7 @@ $('recommendation-form').addEventListener('submit', async event => {
   }
 });
 $('refresh-protocols').addEventListener('click', loadCases);
-for (const id of ['protocol-client', 'protocol-status', 'protocol-search']) {
+for (const id of ['protocol-client', 'protocol-type', 'protocol-status', 'protocol-search']) {
   $(id).addEventListener(id === 'protocol-search' ? 'input' : 'change', renderCases);
 }
 $('transaction').addEventListener('change',invalidate);
@@ -354,4 +424,7 @@ $('confirm').addEventListener('click',async()=>{
   catch(error){feedback(error.message);$('confirm').disabled=false;}finally{setBusy(false);}
 });
 (async()=>{try{const boot=await api('/api/bootstrap');csrf=boot.csrf;$('mode').textContent=boot.llm_mode==='openai'?'OPENAI · ONLINE':'MODO OFFLINE';
-await loadCardClients(); await loadTransactions();}catch(error){feedback(error.message);$('recommendation-feedback').textContent=error.message;}})();
+await loadCardClients();
+if ($('tab-protocols').getAttribute('aria-selected') === 'true') await loadCases();
+if ($('tab-chat').getAttribute('aria-selected') === 'true') await loadChat();
+await loadTransactions();}catch(error){feedback(error.message);$('recommendation-feedback').textContent=error.message;}})();
