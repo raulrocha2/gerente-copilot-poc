@@ -1,23 +1,25 @@
 # Apresentação e demo
 
-## Fluxo principal: recomendação de cartões
+## Fluxo principal: conversa e recomendação de cartões
 
-1. Abrir a aba **Recomendação**. Explicar que o Go consolida 12 meses de compras liquidadas, distingue país da compra de categoria de viagem e calcula o retorno anual estimado de quatro cartões.
-2. Selecionar **Fernanda Lima**. Conferir gasto internacional, gráfico mensal e compras filtradas por categoria. Mostrar **Essencial** como cartão atual, **Global Cashback** como sugestão e o ganho anual estimado.
-3. Selecionar **Ricardo Nogueira**. Conferir passagens e hospedagens, inclusive nacionais. Mostrar a troca de **Cotidiano Cashback** para **Viajante Milhas** e o ganho estimado.
-4. Selecionar **Beatriz Oliveira**. Mostrar que **Essencial** já é o cartão atual e que a indicação é mantê-lo.
-5. Mostrar que a OpenAI explica a indicação de manter ou trocar validada pelos cálculos do Go, com fonte `openai` quando a chamada é aceita. Os valores são calculados pelo Go, e a resposta da IA não define elegibilidade de crédito. O comparativo usa R$ 0,01 por ponto como premissa documentada.
-6. Abrir **Chat**, perguntar pelo cartão atual de Beatriz e pela solicitação de troca em análise. Trocar para Fernanda e perguntar pelo motivo da troca e por contestações abertas. Voltar a Beatriz para mostrar a memória separada. Depois abrir **Contestação** e **Protocolos** e filtrar por tipo.
+1. A aplicação abre em **Chat**. Selecionar Beatriz e pedir um resumo; em seguida perguntar “E o pedido de troca dela, já foi concluído?”. Mostrar que o resumo é breve, a segunda pergunta usa o contexto da conversa e os fatos atuais vêm do MCP.
+2. Abrir **Recomendação**. Explicar que o Go consolida 12 meses de compras liquidadas, distingue país da compra de categoria de viagem e calcula o retorno anual estimado de quatro cartões.
+3. Selecionar **Fernanda Lima**. Conferir gasto internacional, gráfico mensal e compras filtradas por categoria. Mostrar **Essencial** como cartão atual, **Global Cashback** como sugestão e o ganho anual estimado.
+4. Selecionar **Ricardo Nogueira**. Conferir passagens e hospedagens, inclusive nacionais. Mostrar a troca de **Cotidiano Cashback** para **Viajante Milhas** e o ganho estimado.
+5. Selecionar **Beatriz Oliveira**. Mostrar que **Essencial** já é o cartão atual e que a indicação é mantê-lo.
+6. Mostrar que a OpenAI explica a indicação de manter ou trocar validada pelos cálculos do Go, com fonte `openai` quando a chamada é aceita. Os valores são calculados pelo Go, e a resposta da IA não define elegibilidade de crédito. O comparativo usa R$ 0,01 por ponto como premissa documentada.
+7. Voltar ao **Chat**, trocar para Fernanda e perguntar pelo motivo da troca e por contestações abertas. Retornar a Beatriz para mostrar a memória separada. Depois abrir **Contestação** e **Protocolos** e filtrar por tipo.
+8. Abrir **Observabilidade** para mostrar as execuções recentes, os tempos de MCP e OpenAI, erros, fallback e tokens. O painel guarda apenas metadados e limpa ao reiniciar a aplicação.
 
 Os dados e produtos foram gerados para o projeto. A interface foi redigida como atendimento; a apresentação deve esclarecer verbalmente a origem dos dados e que não há integração bancária ou contratação.
 
 ## Apresentação preparada: 15–20 minutos
 
 1. Problema e persona (2 min): o gerente precisa comparar benefícios de cartões com o padrão de consumo do cliente.
-2. Fluxo (3 min): selecionar cliente, conferir gastos por mês e categoria, comparar cartões e revisar a explicação da IA.
+2. Fluxo (3 min): conversar sobre o cliente, conferir gastos por mês e categoria, comparar cartões e revisar a explicação da IA.
 3. Arquitetura (4 min): Python/FastAPI, MCP Streamable HTTP, Go, SQLite e OpenAI. Mostrar as doze tools e a rota interna de aprovação usada na contestação.
 4. Garantias e limites (4 min): regras simuladas em Go, confirmação vinculada ao conteúdo, idempotência, proteção de texto no navegador, sem decisão financeira pela LLM; identidade do gerente simulada e revisão semântica ainda necessária.
-5. Evidências (3 min): suíte Go com race detector, testes Python, dataset de 18 casos, E2E e persistência. Usar números de `validation.md`; não apresentar avaliação offline como resultado de OpenAI.
+5. Evidências (3 min): suíte Go com race detector, testes Python, dataset de 18 casos, E2E, persistência e painel local de observabilidade. Usar números de `validation.md`; não apresentar avaliação offline como resultado de OpenAI.
 6. Trade-offs e evolução (2 min): SQLite, sessão em memória, SDKs oficiais, rede local e diferenças para produção.
 
 ## Preparação antes da sessão
@@ -31,11 +33,12 @@ Os dados e produtos foram gerados para o projeto. A interface foi redigida como 
 ## Demo ao vivo: 10 minutos
 
 1. Mostrar que os dois containers estão saudáveis e que a interface identifica o modo OpenAI.
-2. Fernanda: selecionar cliente, analisar, mostrar compras internacionais e o Global Cashback.
-3. Ricardo: selecionar cliente, analisar, mostrar passagens e hospedagem e o Viajante Milhas.
-4. Beatriz: selecionar cliente, analisar e mostrar o Essencial e o retorno líquido sem anuidade.
-5. Mostrar retorno estimado, anuidade, benefício líquido, filtro mensal e paginação do histórico; conferir a fonte `openai` da explicação.
-6. Abrir Contestação e Protocolos. Se houver tempo, preparar uma compra, confirmar e mostrar o registro persistido.
+2. Chat: pedir um resumo de Beatriz e fazer uma pergunta de acompanhamento sobre a solicitação de troca.
+3. Fernanda: abrir Recomendação, analisar, mostrar compras internacionais e o Global Cashback.
+4. Ricardo: analisar passagens e hospedagem e mostrar o Viajante Milhas.
+5. Beatriz: analisar e mostrar o Essencial e o retorno líquido sem anuidade.
+6. Mostrar retorno estimado, anuidade, benefício líquido, filtro mensal e paginação do histórico; conferir a fonte `openai` da explicação.
+7. Abrir Observabilidade e mostrar etapas MCP/OpenAI, duração e tokens. Depois abrir Contestação e Protocolos. Se houver tempo, preparar uma compra, confirmar e mostrar o registro persistido.
 
 ## Perguntas: 20 minutos
 

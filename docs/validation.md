@@ -1,8 +1,8 @@
 # Validação da implementação
 
-Execução em 16/12/2026, ambiente Linux aarch64 em Docker Desktop. Dados inteiramente fictícios. Resultados abaixo referem-se à versão implementada nesta revisão; não são benchmarks de produção.
+Este documento preserva os resultados de 16/12 e 18/12/2026 como histórico. A seção de 21/12/2026 registra as verificações mais recentes. Os números não são benchmarks de produção.
 
-## Resultados
+## Resultados históricos de 16/12/2026
 
 | Validação | Resultado |
 | --- | --- |
@@ -47,7 +47,7 @@ docker compose up --build -d --wait
 
 O script E2E salva o protocolo e comprova sua consulta depois de reiniciar ambos os serviços, antes de remover o ambiente temporário. O banco da instância principal não é apagado.
 
-## Pendências externas e limites
+## Pendências registradas em 16/12/2026 e limites
 
 Configurar OpenAI, escolher o modelo, executar `evaluate.py --live-openai` com fixtures novas e revisar semanticamente as respostas. Medir tokens e calcular custo com a tabela de preços do modelo na data do ensaio. Preparar commits/publicação no GitHub e ensaiar pessoalmente a apresentação.
 
@@ -61,3 +61,12 @@ Dois fallbacks anteriores registraram `ValueError` após 6,66 s e 5,27 s, com 30
 Corrigida a resolução de referências para percorrer somente campos que existem nos fatos. Referências inventadas continuam bloqueadas. O prompt passou para `briefing-v2`; logs agora distinguem falhas de referência, texto numérico, afirmação insegura, resposta incompleta e `max_output_tokens`, sem registrar o conteúdo gerado. Timeout configurado em 60 segundos no ambiente e nos defaults.
 
 Validação: 22 testes Python aprovados. Chamada real após correção: fonte `openai`, modelo `gpt-6.1-terra`, 340 tokens de entrada, 216 de saída e 4.495,6 ms. Nenhuma contestação foi criada. Essa chamada comprova a integração nesse cenário, não substitui avaliação semântica do dataset completo.
+
+## Atualização de 21/12/2026: chat, protocolos e observabilidade
+
+- `docker compose --profile test run --build --rm test-python`: **34 testes aprovados**. O conjunto inclui separação da memória do chat, metadados da observabilidade, limite do histórico e confirmação com execução própria.
+- `docker compose --profile test run --rm test-go`: **aprovado com `-race`**. A primeira tentativa não concluiu; a segunda execução passou. Os testes cobrem os protocolos adicionais de contestação, segunda via e troca.
+- Com a OpenAI configurada, chat e preparação de contestação foram observados com etapas MCP e OpenAI e tokens disponíveis. Uma recomendação usou fallback após rejeição `unsafe_claim`; o painel registrou duração, tokens e código da rejeição. Isso confirma o diagnóstico do fallback, não a qualidade semântica dessa recomendação.
+- O prompt `client-chat-v2` foi testado com um resumo de Beatriz e uma pergunta de acompanhamento sobre a troca de cartão. O resumo ficou em três frases e a segunda resposta indicou que o pedido ainda estava em análise.
+- A aba Observabilidade foi conferida no navegador e limpa após reiniciar a aplicação. A aba Chat foi conferida como primeira e selecionada ao carregar a página. Os containers `app` e `mcp` estavam saudáveis.
+- O E2E completo e a avaliação online de todos os cenários **não foram repetidos** nesta atualização. O repositório foi publicado no GitHub; a revisão humana do conjunto completo de respostas da OpenAI continua pendente.

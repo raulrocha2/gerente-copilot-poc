@@ -1,6 +1,8 @@
 # Gerente Copilot — recomendação de cartões e atendimento assistido
 
-Copiloto que compara o cartão atual com alternativas a partir do histórico de compras, explica se vale trocar e permite perguntas contextualizadas por cliente. A contestação de compras continua como segundo fluxo: reúne fatos, verifica regras e só registra a solicitação após revisão e confirmação.
+Repositório: `gerente-copilot-poc`.
+
+Copiloto que permite perguntas contextualizadas por cliente na aba inicial de Chat. Também compara o cartão atual com alternativas a partir do histórico de compras, explica se vale trocar e apoia a contestação de compras: reúne fatos, verifica regras e só registra a solicitação após revisão e confirmação.
 
 **Os dados, produtos e condições comerciais são gerados para esta demonstração. Não há conexão com sistemas bancários, contratação de cartão, decisão de crédito ou estorno real.** A interface usa linguagem de atendimento; esta documentação registra a origem dos dados e as premissas do cálculo.
 
@@ -49,9 +51,11 @@ O Go calcula os agregados e a ordem dos produtos apenas com compras liquidadas. 
 
 ## Chat por cliente
 
-Na aba **Chat**, selecione um dos cinco clientes e pergunte, por exemplo, “Qual é o cartão atual e por que valeria trocar?”, “Quais contestações estão abertas?” ou “A segunda via já foi emitida?”. O Python consulta dados atualizados no MCP para cada resposta: perfil agregado e cartões, compras disponíveis para contestação e protocolos de contestação, segunda via e troca de cartão. As 144 compras individuais do histórico anual não são enviadas à OpenAI. Uma solicitação de troca ou segunda via em aberto não significa que o cartão foi alterado ou emitido.
+O **Chat é a primeira aba e abre por padrão**. Selecione um dos cinco clientes e pergunte, por exemplo, “Qual é o cartão atual e por que valeria trocar?”, “Quais contestações estão abertas?” ou “A segunda via já foi emitida?”. O Python consulta dados atualizados no MCP para cada resposta: perfil agregado e cartões, compras disponíveis para contestação e protocolos de contestação, segunda via e troca de cartão. As compras individuais do histórico anual não são enviadas à OpenAI. Uma solicitação de troca ou segunda via em aberto não significa que o cartão foi alterado ou emitido.
 
 A conversa guarda as últimas oito perguntas e respostas por cliente durante a sessão de uma hora. A memória fica apenas no processo Python e se perde ao reiniciar a aplicação. As chamadas usam `store=False`. O botão **Limpar conversa** apaga o histórico daquele cliente na sessão atual. Em modo offline ou falha da OpenAI, o chat mostra o erro e não acrescenta uma resposta à memória. O chat não registra contestação nem altera cartão.
+
+O prompt `client-chat-v2` responde primeiro ao assunto perguntado: pedidos amplos de resumo recebem uma visão curta, enquanto perguntas seguintes podem pedir valores, comparação ou detalhes dos protocolos. A conversa anterior ajuda a resolver referências como “esse cartão”; os fatos atualizados do MCP continuam prevalecendo.
 
 ## Observabilidade
 
@@ -107,7 +111,7 @@ docker compose --profile test run --build --rm test-python
 ./scripts/test_e2e.sh
 ```
 
-O E2E usa o projeto `itau-copilot-check`, porta 18000 e volume próprio. Ao terminar, remove apenas os containers e volumes desse projeto de teste. Relatórios são salvos em `output/`. Não execute duas instâncias desse script simultaneamente.
+O E2E usa um projeto Compose isolado, porta 18000 e volume próprio. Ao terminar, remove apenas os containers e volumes desse teste. Relatórios são salvos em `output/`. Não execute duas instâncias desse script simultaneamente.
 
 Para avaliar OpenAI com dados novos, inicie uma instância separada e execute a avaliação antes de registrar casos. O comando a seguir faz chamadas cobradas à API e exige configuração online:
 
@@ -142,5 +146,6 @@ Propostas em revisão e sessões ficam em memória na aplicação (15 minutos e 
 - [Relatório de validação](docs/validation.md)
 - [Apresentação e demo](docs/presentation.md)
 - [Perguntas para discussão](docs/qa.md)
+- [Plano e limites da observabilidade](docs/plano-observabilidade.md)
 
-O uso de assistentes de IA no desenvolvimento está declarado conforme permitido pelo enunciado. A publicação no GitHub e o envio do link não são automatizados por estes scripts.
+O uso de assistentes de IA no desenvolvimento está declarado conforme permitido pelo enunciado. O repositório já foi publicado no GitHub; os scripts locais não fazem publicação nem envio do link da apresentação.

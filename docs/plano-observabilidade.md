@@ -17,17 +17,17 @@ Queremos acompanhar uma ação do gerente do início ao fim, identificar onde el
 - Correlacionar a requisição web, as ferramentas MCP chamadas pelo Python e a chamada à OpenAI em uma execução com etapas e duração.
 - Medir duração e resultado das chamadas MCP e OpenAI, incluindo erros, rejeições e uso do texto determinístico quando houver fallback.
 - Registrar tokens de entrada e saída quando a API OpenAI informar o uso. Uma chamada sem resposta de uso deve aparecer como “indisponível”, não como zero.
-- Visualizar latência, erros e tokens por fluxo na aba integrada. A proposta de interface é uma lista de execuções com filtros e, ao abrir uma delas, uma linha do tempo com spans de API, ferramentas MCP e OpenAI.
+- Visualizar latência, erros e tokens por fluxo na aba integrada. A interface mostra uma lista de execuções com filtros e, ao abrir uma delas, a duração total da API e uma linha do tempo das chamadas MCP, OpenAI e aprovação interna quando houver.
 - Criar endpoints de leitura para resumo, lista filtrável e detalhe de cada execução. As chamadas desses endpoints e as verificações de saúde não devem gerar novas execuções no painel.
 - Limitar a gravação aos metadados definidos acima. Falhas ao registrar telemetria não devem interromper o atendimento.
 
 Um exemplo de detalhe seria: `Chat · 2,4 s · sucesso → perfil MCP 12 ms → ranking MCP 18 ms → OpenAI 2,1 s · 780 tokens de entrada / 145 de saída`.
 
-## Situação atual
+## Situação anterior à implementação
 
 - O cliente MCP em Python e o servidor Go já registram nome da ferramenta, tempo, erro e um `operation_id` em logs JSON. O Python envia esse ID ao Go pelo cabeçalho `X-Request-ID`.
-- As chamadas de recomendação e contestação registram tokens quando a OpenAI os devolve. O chat registra tempo e erro, mas ainda não captura os tokens.
-- A API web não cria um trace da requisição. O contexto de trace ainda não é propagado entre Python e Go. O Docker Compose contém apenas a aplicação e o servidor MCP.
+- As chamadas de recomendação e contestação já registravam tokens quando a OpenAI os devolvia. O chat registrava tempo e erro, mas ainda não capturava os tokens.
+- A API web ainda não criava uma execução correlacionada. O Docker Compose já continha a aplicação e o servidor MCP.
 
 ## Desenho
 
@@ -53,4 +53,4 @@ Referência de interface: [modelo de traces do Langfuse](https://langfuse.com/do
 
 ## Estado da implementação
 
-O painel local e a instrumentação foram implementados no workspace. O histórico mantém até 500 execuções em memória e é apagado ao reiniciar a aplicação. A leitura de etapas internas do Go continua pelos logs correlacionados; o painel mede o tempo total de cada chamada MCP a partir do Python.
+O painel local e a instrumentação foram implementados. O histórico mantém até 500 execuções em memória e é apagado ao reiniciar a aplicação. O chat registra tokens quando a OpenAI informa o uso. A leitura de etapas internas do Go continua pelos logs correlacionados; o painel mede o tempo total de cada chamada MCP a partir do Python.

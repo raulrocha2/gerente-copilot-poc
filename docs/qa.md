@@ -14,9 +14,11 @@
 
 **E clique duplo ou resposta perdida?** A aplicação serializa confirmações da mesma proposta. O banco guarda o resultado idempotente: retry exato retorna o mesmo protocolo. Chave reaproveitada com conteúdo diferente é conflito; índice único impede duas contestações ativas.
 
-**O que acontece após reinício?** O banco preserva casos e idempotência. A aplicação perde sessões e propostas pendentes; o gerente recarrega e prepara novamente. Protocolo já gravado continua consultável em uma nova sessão.
+**O que acontece após reinício?** O banco preserva casos e idempotência. A aplicação perde sessões, conversas, propostas pendentes e o histórico local de observabilidade; o gerente recarrega e prepara novamente. Protocolo já gravado continua consultável em uma nova sessão.
 
-**Qual é a latência?** Consulte o relatório local, com quantidade de amostras e modo usado. Os números offline não incluem chamada real OpenAI e não representam carga de produção.
+**Qual é a latência?** A aba Observabilidade mostra a duração de cada execução e das chamadas MCP e OpenAI enquanto a aplicação está no ar. Consulte o relatório de validação para os ensaios anteriores, com quantidade de amostras e modo usado. Os números offline não incluem chamada real OpenAI e não representam carga de produção.
+
+**O painel é um trace distribuído?** Não. Ele mede as chamadas a partir do Python e correlaciona os logs do Go pelo ID da execução. Não mostra etapas internas do Go nem guarda conteúdo das perguntas e respostas. O histórico tem limite de 500 execuções e desaparece ao reiniciar a aplicação.
 
 **É seguro para dados reais?** O escopo usa apenas dados fictícios e não implementa identidade corporativa nem autorização por carteira. Não foi projetado como produto de produção ou avaliado para uso com dados bancários reais.
 

@@ -1,6 +1,6 @@
 # Plano de evolução da POC: Gerente Copilot
 
-Status: o plano original de contestação foi implementado e preservado como referência histórica abaixo. A evolução aprovada em dezembro de 2026 tornou a recomendação de cartões o fluxo principal; a seção 13 registra a arquitetura e os critérios dessa evolução. Consulte `validation.md` para evidências anteriores e `README.md` para a operação atual.
+Status: o plano original de contestação foi implementado e preservado como referência histórica abaixo. A evolução posterior acrescentou recomendação de cartões, chat como tela inicial, protocolos ampliados e observabilidade local. As seções 13–15 registram essas mudanças. Consulte `validation.md` para evidências e `README.md` para a operação atual.
 
 ## 1. Decisão principal
 
@@ -47,7 +47,7 @@ Qualidade, latência, observabilidade, experimentação, segurança e Responsibl
 7. Registrar a contestação com autorização vinculada ao caso e chave de idempotência.
 8. Consultar o protocolo criado e exibir o status persistido.
 
-**Regras simuladas:** compra liquidada, valor positivo, idade de até 90 dias e ausência de contestação ativa. São regras criadas para a POC, não uma afirmação sobre políticas reais do Itaú. Possível duplicidade é um sinal para revisão, não prova de fraude nem autorização de reembolso.
+**Regras simuladas:** compra liquidada, valor positivo, idade de até 90 dias e ausência de contestação ativa. São regras criadas para a POC, não uma afirmação sobre políticas reais de uma instituição financeira. Possível duplicidade é um sinal para revisão, não prova de fraude nem autorização de reembolso.
 
 **Fora do escopo:** estorno real, decisões de fraude/crédito, integrações bancárias reais, dados pessoais reais, autenticação corporativa completa, RAG, transcrição de áudio, filas, Kubernetes e múltiplos agentes. Se não for possível decidir com os dados disponíveis, orientar revisão humana sem inventar procedimentos bancários.
 
@@ -155,7 +155,7 @@ Configuração planejada:
 OPENAI_API_KEY=
 OPENAI_MODEL=
 LLM_MODE=openai
-OPENAI_TIMEOUT_SECONDS=15
+OPENAI_TIMEOUT_SECONDS=60
 MCP_SERVER_URL=http://mcp:8080/mcp
 MCP_SERVICE_TOKEN=
 DATABASE_PATH=/data/poc.db
@@ -269,7 +269,7 @@ Preparar também `tx-1004` pendente e `tx-1005` já contestada como casos adicio
 
 ## 11. Referências
 
-- Enunciado local: [poc-iai-ituber.pdf](../poc-iai-ituber.pdf), páginas 2–10.
+- Enunciado original do desafio, páginas 2–10. O arquivo de origem não faz parte desta documentação atual.
 - Código revisado: `agent-python/`, `mcp-server-go/`, `scripts/run_demo.sh`, `.env.example`, `README.md` e `docs/`.
 - [OpenAI: Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs?api-mode=responses).
 - [MCP: transportes stdio e Streamable HTTP](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports).
@@ -281,15 +281,15 @@ Implementados: domínio Go persistente em SQLite, MCP oficial via Streamable HTT
 
 Os testes unitários usam respostas simuladas da LLM. O modo inicial é offline para permitir subida sem chave, claramente identificado na tela. A avaliação com OpenAI real, escolha final do modelo e revisão humana das falas dependem de `OPENAI_API_KEY` e `OPENAI_MODEL` configurados. Não foram substituídos por uma alegação de qualidade baseada em testes offline.
 
-A apresentação foi organizada como roteiro Markdown e perguntas; ensaio pessoal, publicação/organização de commits no GitHub e envio do link continuam como preparação do candidato. A validação funcional e os limites estão em [validation.md](validation.md).
+A apresentação foi organizada como roteiro Markdown e perguntas. O repositório já foi publicado; o ensaio pessoal e o envio do link continuam como preparação do candidato. A validação funcional e os limites estão em [validation.md](validation.md).
 
 ## 13. Evolução implementada: recomendação de cartões
 
 **Caso de uso:** o gerente seleciona um cliente, confere seu histórico de 12 meses e recebe uma comparação de quatro produtos. Fernanda concentra compras internacionais e recebe Global Cashback; Ricardo tem gastos recorrentes com passagens e hospedagem e recebe Viajante Milhas; Beatriz concentra gastos cotidianos e recebe Essencial. A aba de contestação e os protocolos permanecem disponíveis.
 
-**Dados e cálculo:** o seed versionado cria três clientes e 144 compras por cliente, com datas, país, categoria, valor e estado. O Go calcula gastos mensais, categorias, compras internacionais e viagens a partir de compras liquidadas. Cada produto tem benefício e anuidade explícitos. A classificação compara o benefício líquido anual estimado, serve de referência para a IA e não recomenda quando não há histórico ou benefício positivo. Para comparação, cada ponto vale R$ 0,01.
+**Dados e cálculo:** o seed versionado acrescentou histórico de compras aos três perfis principais, com datas, país, categoria, valor e estado. Migrações posteriores completaram os cinco clientes. O Go calcula gastos mensais, categorias, compras internacionais e viagens a partir de compras liquidadas. Cada produto tem benefício e anuidade explícitos. A classificação compara o benefício líquido anual estimado e não recomenda quando não há histórico ou benefício positivo. Para comparação, cada ponto vale R$ 0,01.
 
-**Arquitetura:** a UI chama o agente Python, que consulta `list_card_clients`, `list_card_spend_events`, `get_card_spending_profile` e `rank_card_recommendations` no MCP Go. O Python envia os agregados e as quatro opções à OpenAI para escolher um produto do catálogo e justificar a escolha. Os números são definidos em Go; a indicação e o texto retornados são validados. Se a resposta não puder ser usada, uma indicação determinística é exibida com a origem identificada. O SQLite preserva a massa e os protocolos entre reinícios. Docker Compose sobe Python e Go.
+**Arquitetura:** a UI chama o agente Python, que consulta ferramentas MCP do Go para listar clientes e histórico e calcular a classificação dos cartões. O Go escolhe o produto indicado a partir dos benefícios calculados; o Python envia os agregados e as quatro opções à OpenAI para explicar essa indicação. O Python valida que o texto retornado respeita a escolha do Go. Se a resposta não puder ser usada, uma explicação determinística é exibida com a origem identificada. O SQLite preserva a massa e os protocolos entre reinícios. Docker Compose sobe Python e Go.
 
 **Critérios de aceite:** três recomendações esperadas; compras pendentes ou estornadas não entram no cálculo; filtros e paginação consultam o histórico; ausência de histórico não gera indicação; uma resposta real da OpenAI é exibida com sua fonte; contestação e protocolos continuam operacionais. A UI apresenta a experiência como atendimento comum. Documentação e apresentação informam que os dados e condições são gerados para este projeto e que não existe integração bancária ou oferta contratual.
 
@@ -298,3 +298,9 @@ A apresentação foi organizada como roteiro Markdown e perguntas; ensaio pessoa
 Uma migração versionada registra o cartão vigente para cada um dos cinco clientes e reúne os históricos de cartões e atendimento sem alterar protocolos existentes. O Go calcula o benefício líquido do cartão atual, a melhor alternativa e o ganho estimado. Só há sugestão de troca quando a diferença é positiva; caso contrário, a indicação é manter o cartão vigente. O Python valida que a explicação da OpenAI respeita a escolha calculada.
 
 O chat mantém até oito perguntas e respostas por cliente na sessão Python de uma hora. Cada pergunta usa dados atuais do MCP: perfil agregado, catálogo, compras de contestação e protocolos. Não envia compras individuais do histórico anual, credenciais ou tokens de aprovação. As chamadas usam `store=False`; reiniciar a aplicação limpa a memória. O chat é somente leitura.
+
+## 15. Evolução implementada: protocolos, conversa e observabilidade
+
+Uma migração versionada acrescenta contestações e solicitações de segunda via e troca de cartão. O Chat abre como primeira aba. O prompt `client-chat-v2` produz resumos curtos quando a pergunta é ampla e usa até oito interações anteriores para entender perguntas seguintes; os fatos atuais consultados no MCP prevalecem sobre a memória da conversa.
+
+A aba Observabilidade guarda até 500 execuções em memória. Mostra duração e resultado das chamadas MCP e OpenAI, código de erro e tokens quando disponíveis, sem gravar perguntas, respostas ou dados de cliente. O histórico desaparece ao reiniciar a aplicação. O Go continua sendo observado por logs correlacionados, sem spans internos no painel.

@@ -28,7 +28,7 @@ Limite: a identidade do gerente é simulada e o backend é confiável. Quem comp
 
 SQLite atende a baixa concorrência de uma demo local. WAL, busy timeout, transações de escrita imediatas, uma conexão por processo e índice único simplificam consistência. Go usa valores inteiros em centavos e calcula dias corridos a partir da data em São Paulo. O driver SQLite usa CGO; a imagem multi-stage contém compilador apenas no build.
 
-Seed e schema v1 são aplicados juntos e só uma vez. Não reescrever datas ou apagar casos no startup. Para escalar para várias instâncias, revisar pool, migrações, isolamento e estratégia de banco; Postgres seria uma alternativa natural. Não há política de expurgo automática nesta POC.
+O seed inicial e as migrações versionadas são aplicados uma vez por versão. As migrações posteriores acrescentam cartões atuais, históricos de compras e protocolos sem apagar casos existentes. Não reescrever datas ou apagar casos no startup. Para escalar para várias instâncias, revisar pool, migrações, isolamento e estratégia de banco; Postgres seria uma alternativa natural. Não há política de expurgo automática nesta POC.
 
 ## ADR 6: interface pequena e local
 
@@ -38,12 +38,12 @@ Sessões e propostas pendentes estão na memória e expiram. Casos, aprovações
 
 ## ADR 7: offline explícito e falhas visíveis
 
-Offline é a configuração inicial porque a chave não faz parte do repositório. Em online, chave/modelo ausentes bloqueiam inicialização; erros de autenticação, permissão ou requisição OpenAI aparecem como falha de configuração. Indisponibilidade, timeout, recusa ou resposta inválida geram fallback identificado. O E2E e testes unitários não consomem API; a avaliação online é opt-in.
+Offline é a configuração inicial porque a chave não faz parte do repositório. Em online, chave/modelo ausentes bloqueiam inicialização; erros de autenticação, permissão ou requisição OpenAI aparecem como falha de configuração. Na recomendação e na preparação de contestação, indisponibilidade, timeout, recusa ou resposta inválida podem gerar fallback identificado. No chat, a falha é exibida ao gerente sem acrescentar uma resposta à memória. O E2E e testes unitários não consomem API; a avaliação online é opt-in.
 
 ## ADR 8: observabilidade proporcional
 
-Python e Go emitem JSON com eventos e métricas; ID da operação correlaciona consultas e escrita. Logs evitam conteúdo do relato, prompts e segredos. Métricas incluem latência, fonte do briefing, modelo, versão do prompt e tokens quando disponíveis. Não há coleta de traces distribuídos, dashboards ou promessa de latência de produção.
+Python e Go emitem JSON com eventos e métricas; ID da operação correlaciona consultas e escrita. Logs evitam conteúdo do relato, prompts e segredos. A aplicação Python também mantém até 500 execuções em memória para a aba Observabilidade: duração da requisição, chamadas MCP e OpenAI, estado, modelo e tokens quando disponíveis. O detalhe não grava perguntas, prompts, respostas nem dados do cliente. A coleta mede a ida e volta ao MCP no Python; não há spans internos do Go nem infraestrutura de traces distribuídos. Reiniciar a aplicação limpa o painel. Não há promessa de latência de produção.
 
 ## Evolução fora do escopo
 
-Autenticação corporativa, autorização por carteira, TLS entre serviços, revisão de retenção, rotação de segredos, rate limiting, avaliação com atendentes reais, scan contínuo de dependências e infraestrutura de observabilidade. A avaliação de qualidade real da OpenAI depende da chave, escolha do modelo e revisão humana dos resultados.
+Autenticação corporativa, autorização por carteira, TLS entre serviços, revisão de retenção, rotação de segredos, rate limiting, avaliação com atendentes reais, scan contínuo de dependências e infraestrutura de observabilidade distribuída. A avaliação de qualidade real da OpenAI depende da chave, escolha do modelo e revisão humana dos resultados.
