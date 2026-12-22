@@ -8,8 +8,8 @@ from dataclasses import asdict
 from audit import emit
 from config import Settings
 from llm import BriefingService
-from mcp_client import connect, approve, MCPError
-from telemetry import operation_id
+from mcp_client import connect, approve, MCPError, ApprovalExpired
+from telemetry import operation_id, bind_operation
 
 
 class Agent:
@@ -30,14 +30,15 @@ class Agent:
             ranking = await client.call_tool("rank_card_recommendations", {"client_id": client_id})
             transactions = await client.call_tool("get_recent_transactions", {"client_id": client_id, "limit": 50})
             summary = await client.call_tool("get_transaction_summary", {"client_id": client_id})
-            protocols = await client.call_tool("list_customer_protocols", {"client_id": client_id})
+            protocols = await client.call_tool("list_customer_protocols", {"client_id": client_id, "limit": 21, "offset": 0})
         context = {"profile": {"name": profile["name"], "segment": profile["segment"]},
                    "spending": ranking["profile"], "cards": ranking["cards"],
                    "current_card_id": ranking["current_card_id"],
                    "recommended_id": ranking["recommended_id"],
                    "estimated_gain_cents": ranking["estimated_gain_cents"],
                    "transactions": transactions["transactions"], "transaction_summary": summary,
-                   "protocols": protocols["protocols"]}
+                   "protocols": protocols["protocols"][:20],
+                   "protocols_has_more": len(protocols["protocols"]) > 20}
         context["spending"] = {key: context["spending"][key] for key in
                                ("period_start", "period_end", "settled_count", "total_spend_cents",
                                 "international_spend_cents", "travel_spend_cents", "monthly", "categories")}
@@ -75,6 +76,7 @@ class Agent:
                 "approval_token": None, "case": None}
 
     async def confirm(self, prepared):
+        bind_operation(prepared["operation_id"])
         if prepared["case"]:
             return prepared["case"]
         if prepared["state"] != "WAIT_CONFIRMATION":
@@ -83,8 +85,14 @@ class Agent:
         if not prepared["approval_token"]:
             prepared["approval_token"] = await self.approver(self.settings, prepared["proposal"])
         async with self.connector(self.settings, op) as client:
-            case = await client.call_tool("open_dispute_case", {
-                **prepared["proposal"], "approval_token": prepared["approval_token"]})
+            try:
+                case = await client.call_tool("open_dispute_case", {
+                    **prepared["proposal"], "approval_token": prepared["approval_token"]})
+            except ApprovalExpired:
+                # The domain checks idempotency before reporting expiration.
+                prepared["approval_token"] = await self.approver(self.settings, prepared["proposal"])
+                case = await client.call_tool("open_dispute_case", {
+                    **prepared["proposal"], "approval_token": prepared["approval_token"]})
             # Persist the result locally before the follow-up read: read failure must not lose write evidence.
             prepared["case"] = case
             prepared["state"] = "DONE"

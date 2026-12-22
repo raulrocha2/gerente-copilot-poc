@@ -70,7 +70,15 @@ async function loadCases() {
   $('protocol-count').textContent = 'Carregando protocolos…';
   $('refresh-protocols').disabled = true;
   try {
-    const results = await Promise.all(clients.map(client => api('/api/protocols/' + encodeURIComponent(client.id))));
+    const results = await Promise.all(clients.map(async client => {
+      const protocols = [];
+      for (let offset = 0; offset <= 10000; offset += 100) {
+        const page = await api('/api/protocols/' + encodeURIComponent(client.id) + '?limit=100&offset=' + offset);
+        protocols.push(...page.protocols);
+        if (page.protocols.length < 100) break;
+      }
+      return {protocols};
+    }));
     if (requestId !== caseRequest) return;
     allProtocols = results.flatMap(result => result.protocols).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
     renderCases();
@@ -251,7 +259,7 @@ async function showObservabilityDetail(id) {
     const item = await api('/api/observability/executions/' + encodeURIComponent(id));
     const panel = $('observability-detail'); panel.hidden = false; panel.replaceChildren();
     const title = document.createElement('h3'); title.textContent = `${observabilityFlow[item.flow]} · ${observabilityStatus[item.status]} · ${item.duration_ms ?? '…'} ms`;
-    const identifier = document.createElement('p'); identifier.className = 'hint'; identifier.textContent = `ID da execução: ${item.id} · Tokens: ${tokenLabel(item)}`;
+    const identifier = document.createElement('p'); identifier.className = 'hint'; identifier.textContent = `ID da execução: ${item.id}${item.operation_id ? " · Operação: " + item.operation_id : ""} · Tokens: ${tokenLabel(item)}`;
     panel.append(title, identifier);
     for (const step of item.steps) {
       const entry = document.createElement('div'); entry.className = 'observability-step';

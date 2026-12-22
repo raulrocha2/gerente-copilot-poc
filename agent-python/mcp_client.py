@@ -10,6 +10,13 @@ from mcp.client.streamable_http import streamablehttp_client
 from audit import emit
 from telemetry import current, telemetry
 
+def trace_id(fallback):
+    return current()["id"] if current() else fallback
+
+class ApprovalExpired(RuntimeError):
+    pass
+
+
 
 class MCPError(RuntimeError):
     pass
@@ -27,6 +34,8 @@ class MCPClient:
         try:
             result = await self.session.call_tool(name, arguments)
             if result.isError:
+                if any(getattr(c, "text", "").strip() == "approval_expired" for c in result.content):
+                    raise ApprovalExpired("Aprovação expirada")
                 raise MCPError("Operação recusada pelo domínio. Revise os dados e a elegibilidade.")
             if result.structuredContent is not None:
                 data = result.structuredContent
@@ -47,6 +56,7 @@ class MCPClient:
 @asynccontextmanager
 async def connect(settings, operation_id):
     # Don't raise application/domain errors through the SDK's anyio task groups.
+    operation_id = trace_id(operation_id)
     caught = None
     try:
         async with streamablehttp_client(
@@ -75,7 +85,7 @@ async def approve(settings, proposal):
         async with httpx.AsyncClient(timeout=10) as client:
             response = await client.post(url, json=proposal,
                 headers={"Authorization": "Bearer " + settings.approval_token,
-                         "X-Request-ID": proposal["idempotency_key"]})
+                         "X-Request-ID": trace_id(proposal["idempotency_key"])})
             if response.status_code != 200:
                 raise MCPError("Aprovação recusada. Prepare novamente e confira a elegibilidade.")
             return response.json()["approval_token"]

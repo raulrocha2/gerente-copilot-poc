@@ -119,3 +119,13 @@ class WebTests(unittest.TestCase):
         self.assertEqual(rows['total'], 1)
         self.assertEqual(rows['items'][0]['status'], 'success')
         self.assertIsNone(rows['items'][0]['input_tokens'])
+
+    def test_rate_limit_rejects_eleventh_recommendation(self):
+        self.agent.recommend_card.return_value = {'ranking': {}, 'briefing': {}}
+        for _ in range(10):
+            self.assertEqual(self.client.post('/api/card-recommendations', json={'client_id':'cli-101'}, headers=self.headers).status_code, 200)
+        self.assertEqual(self.client.post('/api/card-recommendations', json={'client_id':'cli-101'}, headers=self.headers).status_code, 429)
+        self.assertEqual(self.agent.recommend_card.await_count, 10)
+
+    def test_clear_invalid_chat_is_rejected(self):
+        self.assertEqual(self.client.delete('/api/chat/unknown', headers=self.headers).status_code, 422)

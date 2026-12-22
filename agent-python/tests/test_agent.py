@@ -120,3 +120,20 @@ class FlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(context["protocols"][1]["type"], "card_reissue")
         self.assertNotIn("events", context["spending"])
         self.assertEqual(len([call for call in self.client.calls if call[0] == "rank_card_recommendations"]), 1)
+
+    async def test_expired_approval_is_renewed_once(self):
+        from mcp_client import ApprovalExpired
+        a = self.setup_agent()
+        prepared = await self.prepare(a)
+        original = self.client.call_tool
+        attempts = 0
+        async def call(name, args):
+            nonlocal attempts
+            if name == 'open_dispute_case':
+                attempts += 1
+                if attempts == 1:
+                    raise ApprovalExpired('expired')
+            return await original(name, args)
+        self.client.call_tool = call
+        self.assertEqual((await a.confirm(prepared))['id'], 'case-1')
+        self.assertEqual(self.approver.await_count, 2)

@@ -114,3 +114,11 @@ def current():
 def operation_id():
     item = current()
     return item["id"] if item else secrets.token_hex(16)
+
+
+@best_effort
+def bind_operation(value):
+    item = current()
+    if item is not None:
+        with telemetry.lock:
+            item['operation_id'] = value

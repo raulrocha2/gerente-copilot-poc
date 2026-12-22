@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"sort"
 	"time"
 )
 
@@ -94,21 +93,32 @@ func (s *Store) migrateCustomerProtocols(tx *sql.Tx) error {
 	return err
 }
 
-func (s *Store) ListCustomerProtocols(clientID string) ([]CustomerProtocol, error) {
-	cases, err := s.ListCases(clientID)
-	if err != nil {
+func (s *Store) ListCustomerProtocols(clientID string, page ...int) ([]CustomerProtocol, error) {
+	if _, err := s.GetClient(clientID); err != nil {
 		return nil, err
 	}
-	protocols := make([]CustomerProtocol, 0, len(cases)+2)
-	for _, c := range cases {
-		protocols = append(protocols, CustomerProtocol{ID: c.ID, ClientID: c.ClientID, Type: "purchase_dispute",
-			Status: c.Status, Description: c.Reason, CreatedAt: c.CreatedAt, TransactionID: c.TransactionID})
+	limit, offset := 50, 0
+	if len(page) > 0 {
+		limit = page[0]
 	}
-	rows, err := s.db.Query("SELECT data FROM service_requests WHERE client_id=?", clientID)
+	if len(page) > 1 {
+		offset = page[1]
+	}
+	if limit < 1 || limit > 100 || offset < 0 || offset > 10000 {
+		return nil, fmt.Errorf("paginação inválida")
+	}
+	rows, err := s.db.Query(`SELECT data FROM (
+ SELECT json_object('id',id,'client_id',client_id,'type','purchase_dispute','status',status,
+ 'description',json_extract(data,'$.reason'),'created_at',json_extract(data,'$.created_at'),
+ 'transaction_id',transaction_id) AS data FROM cases WHERE client_id=?
+ UNION ALL SELECT data FROM service_requests WHERE client_id=?
+ ) ORDER BY CASE WHEN json_extract(data,'$.status') IN ('open','under_review') THEN 0 ELSE 1 END,
+ json_extract(data,'$.created_at') DESC, json_extract(data,'$.id') DESC LIMIT ? OFFSET ?`, clientID, clientID, limit, offset)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
+	protocols := []CustomerProtocol{}
 	for rows.Next() {
 		var data string
 		if err := rows.Scan(&data); err != nil {
@@ -120,14 +130,5 @@ func (s *Store) ListCustomerProtocols(clientID string) ([]CustomerProtocol, erro
 		}
 		protocols = append(protocols, p)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	sort.Slice(protocols, func(i, j int) bool {
-		if protocols[i].CreatedAt == protocols[j].CreatedAt {
-			return protocols[i].ID > protocols[j].ID
-		}
-		return protocols[i].CreatedAt > protocols[j].CreatedAt
-	})
-	return protocols, nil
+	return protocols, rows.Err()
 }

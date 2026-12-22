@@ -44,6 +44,21 @@ class ChatQuestion(BaseModel):
 
 def create_app(settings=None, agent_override=None):
     sessions, proposals = {}, {}
+    active_calls = 0
+
+    @asynccontextmanager
+    async def capacity(info):
+        nonlocal active_calls
+        now = time.monotonic()
+        recent = [stamp for stamp in info.get("requests", []) if now - stamp < 60]
+        if active_calls >= 4 or len(recent) >= 10:
+            raise HTTPException(429, "Limite de atendimento atingido. Tente novamente em um minuto.")
+        info["requests"] = recent + [now]
+        active_calls += 1
+        try:
+            yield
+        finally:
+            active_calls -= 1
 
     @asynccontextmanager
     async def lifespan(app):
@@ -208,8 +223,9 @@ def create_app(settings=None, agent_override=None):
 
     @app.post("/api/card-recommendations")
     async def card_recommendations(body: CardRecommendationRequest, request: Request):
-        session(request, write=True)
-        return await request.app.state.agent.recommend_card(body.client_id)
+        _, info = session(request, write=True)
+        async with capacity(info):
+            return await request.app.state.agent.recommend_card(body.client_id)
 
     @app.get("/api/chat/{client_id}")
     async def chat_history(client_id: str, request: Request):
@@ -222,7 +238,7 @@ def create_app(settings=None, agent_override=None):
         if not client_id.startswith("cli-") or len(client_id) != 7 or not client_id[4:].isdigit():
             raise HTTPException(422, "Cliente inválido")
         lock = info["chat_locks"].setdefault(client_id, asyncio.Lock())
-        async with lock:
+        async with capacity(info), lock:
             history = info["chats"].get(client_id, [])
             reply = await request.app.state.agent.chat_reply(client_id, body.question, history)
             entry = {"question": body.question, "answer": reply["answer"], "sources": reply["sources"]}
@@ -232,17 +248,22 @@ def create_app(settings=None, agent_override=None):
     @app.delete("/api/chat/{client_id}")
     async def clear_chat(client_id: str, request: Request):
         _, info = session(request, write=True)
-        lock = info["chat_locks"].setdefault(client_id, asyncio.Lock())
+        if not client_id.startswith("cli-") or len(client_id) != 7 or not client_id[4:].isdigit():
+            raise HTTPException(422, "Cliente inválido")
+        lock = info["chat_locks"].get(client_id)
+        if lock is None:
+            return {"messages": []}
         async with lock:
             info["chats"].pop(client_id, None)
         return {"messages": []}
 
     @app.post("/api/prepare")
     async def prepare(body: Preparation, request: Request):
-        sid, _ = session(request, write=True)
+        sid, info = session(request, write=True)
         if len(proposals) >= 1000:
             raise HTTPException(503, "Limite de atendimentos atingido")
-        p = await request.app.state.agent.prepare(body.client_id, body.transaction_id, body.reason, sid)
+        async with capacity(info):
+            p = await request.app.state.agent.prepare(body.client_id, body.transaction_id, body.reason, sid)
         proposals[p["operation_id"]] = {"data": p, "expires": time.monotonic()+900, "lock": asyncio.Lock()}
         return public_result(p)
 
@@ -263,10 +284,10 @@ def create_app(settings=None, agent_override=None):
             return await client.call_tool("list_dispute_cases", {"client_id": client_id})
 
     @app.get("/api/protocols/{client_id}")
-    async def list_protocols(client_id: str, request: Request):
+    async def list_protocols(client_id: str, request: Request, limit: int = Query(50, ge=1, le=100), offset: int = Query(0, ge=0, le=10000)):
         session(request)
         async with connect(request.app.state.settings, secrets.token_hex(16)) as client:
-            return await client.call_tool("list_customer_protocols", {"client_id": client_id})
+            return await client.call_tool("list_customer_protocols", {"client_id": client_id, "limit": limit, "offset": offset})
 
     @app.get("/api/cases/{client_id}/{case_id}")
     async def status(client_id: str, case_id: str, request: Request):

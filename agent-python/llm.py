@@ -55,6 +55,7 @@ Para um pedido amplo de resumo, escreva de 2 a 4 frases curtas: padrão principa
 Explique a relação entre cartão atual, uso observado e indicação quando pertinente. recommended_id e estimated_gain_cents são resultados calculados pelo sistema; não recomende outro cartão nem recalcule o ganho. Uma solicitação de troca de cartão em protocols não significa que o cartão atual já mudou, nem substitui a indicação calculada.
 Valores em centavos devem ser convertidos corretamente para reais quando solicitados; não invente ou arredonde números além dos dados disponíveis. Se faltar um dado, diga que ele não está disponível; não invente compras, valores, políticas, aprovação, contratação ou reembolso.
 O histórico anual em spending contém agregados. As transações em transactions e transaction_summary pertencem à base de contestação; não as some ao histórico anual nem trate o resumo delas como fatura. Mencione essa distinção apenas quando necessária para responder.
+Se protocols_has_more for verdadeiro, a lista de protocolos é parcial: não afirme totais nem ausência de outros pedidos.
 Os protocolos incluem contestações, pedidos de segunda via e solicitações de troca de cartão. Um pedido em aberto ou em análise não significa emissão, entrega ou troca concluída. Não invente prazos ou decisões.
 Não execute ações nem abra protocolos. Em sources, cite somente nomes de seções presentes em context: profile, spending, cards, transactions, transaction_summary, protocols.
 """

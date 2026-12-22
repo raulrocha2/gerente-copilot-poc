@@ -22,6 +22,11 @@ type requestIDKey struct{}
 type ClientArgs struct {
 	ClientID string `json:"client_id"`
 }
+type ProtocolArgs struct {
+	ClientID string `json:"client_id"`
+	Limit    int    `json:"limit,omitempty"`
+	Offset   int    `json:"offset,omitempty"`
+}
 type RecentArgs struct {
 	ClientID string `json:"client_id"`
 	Limit    int    `json:"limit"`
@@ -68,8 +73,11 @@ func makeMCP(s *Store) *mcp.Server {
 		cases, err := s.ListCases(a.ClientID)
 		return map[string]any{"cases": cases}, err
 	})
-	register(server, "list_customer_protocols", "Lista contestações e solicitações de cartões do cliente; pedidos pendentes não representam troca ou emissão concluída.", func(a ClientArgs) (map[string]any, error) {
-		protocols, err := s.ListCustomerProtocols(a.ClientID)
+	register(server, "list_customer_protocols", "Lista contestações e solicitações de cartões do cliente; pedidos pendentes não representam troca ou emissão concluída.", func(a ProtocolArgs) (map[string]any, error) {
+		if a.Limit == 0 {
+			a.Limit = 50
+		}
+		protocols, err := s.ListCustomerProtocols(a.ClientID, a.Limit, a.Offset)
 		return map[string]any{"protocols": protocols}, err
 	})
 	register(server, "list_card_clients", "Lista clientes para análise de cartões.", func(_ struct{}) (map[string]any, error) {

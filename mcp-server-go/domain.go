@@ -327,8 +327,11 @@ func (s *Store) OpenDispute(a WriteArgs) (DisputeCase, error) {
 	var expires int64
 	var used int
 	err = tx.QueryRow("SELECT proposal_hash,expires,used FROM approvals WHERE token_hash=?", th).Scan(&approved, &expires, &used)
-	if err != nil || approved != ph || expires <= s.now().Unix() || used != 0 {
+	if err != nil || approved != ph || used != 0 {
 		return DisputeCase{}, fmt.Errorf("aprovação ausente, inválida, expirada ou consumida")
+	}
+	if expires <= s.now().Unix() {
+		return DisputeCase{}, fmt.Errorf("approval_expired")
 	}
 	e, err := s.check(tx, a.ClientID, a.TransactionID)
 	if err != nil {

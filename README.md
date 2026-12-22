@@ -149,3 +149,9 @@ Propostas em revisão e sessões ficam em memória na aplicação (15 minutos e 
 - [Plano e limites da observabilidade](docs/plano-observabilidade.md)
 
 O uso de assistentes de IA no desenvolvimento está declarado conforme permitido pelo enunciado. O repositório já foi publicado no GitHub; os scripts locais não fazem publicação nem envio do link da apresentação.
+
+## Limites de atendimento
+
+A API permite até quatro análises simultâneas por processo e dez solicitações de análise por sessão a cada minuto, contando chat, recomendação e preparação de contestação. Ao atingir o limite, retorna HTTP 429. O contexto do chat inclui no máximo vinte protocolos, priorizando os ativos, e informa à IA quando a lista é parcial. As consultas de protocolos aceitam paginação.
+
+Uma aprovação expirada pode ser renovada na confirmação somente depois de o domínio verificar que aquela tentativa não corresponde a uma operação já concluída. Falhas com resultado de escrita incerto preservam o token para a consulta idempotente. O painel distingue o ID da execução do ID da operação de confirmação.

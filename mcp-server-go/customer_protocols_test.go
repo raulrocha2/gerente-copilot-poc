@@ -38,3 +38,18 @@ func TestCustomerProtocolsByClient(t *testing.T) {
 		t.Fatalf("pending request changed current card: %+v %v", ranking, err)
 	}
 }
+
+func TestProtocolPagination(t *testing.T) {
+	s := fixedStore(t)
+	first, err := s.ListCustomerProtocols("cli-001", 2, 0)
+	if err != nil || len(first) != 2 {
+		t.Fatalf("first page: %v %v", first, err)
+	}
+	second, err := s.ListCustomerProtocols("cli-001", 2, 2)
+	if err != nil || len(second) != 2 || first[0].ID == second[0].ID {
+		t.Fatalf("second page: %v %v", second, err)
+	}
+	if _, err := s.ListCustomerProtocols("cli-001", 101, 0); err == nil {
+		t.Fatal("invalid limit accepted")
+	}
+}
