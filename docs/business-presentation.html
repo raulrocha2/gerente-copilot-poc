@@ -1,0 +1,456 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light" />
+<link rel="icon" href="data:," />
+<title>Gerente Copilot — apresentação</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Public+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --navy:#000066; --navy2:#1e2a8a; --gold:#fff0dd; --gold-deep:#b84200;
+    --cream:#fff8f3; --cream2:#ffffff; --ink:#20203b; --muted:#575466;
+    --line:#e7d7cb; --card:#ffffff; --orange:#ff6200;
+    --serif:"Playfair Display",Georgia,"Times New Roman",serif;
+    --sans:"Public Sans",-apple-system,"Segoe UI",sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;font-family:var(--sans);background:var(--navy);color:var(--ink);
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));}
+  button{font-family:inherit;cursor:pointer;min-height:36px}
+
+  .deck{position:relative;height:calc(100dvh - max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));overflow:hidden}
+  .slide{position:absolute;inset:0;display:none;flex-direction:column;
+    padding:clamp(22px,4.5vh,52px) clamp(20px,5vw,72px) 76px;overflow-y:auto;overflow-x:hidden}
+  .slide.active{display:flex}
+  .slide.light{background:radial-gradient(120% 90% at 85% 0%,var(--cream2) 0%,var(--cream) 55%)}
+  .slide.dark{background:
+    radial-gradient(70% 100% at 95% 5%,rgba(255,255,255,.13) 0%,transparent 62%),
+    linear-gradient(135deg,#b84200 0%,#a83a00 58%,#822b00 100%);color:#fff}
+
+  .eyebrow{font-size:11px;font-weight:700;letter-spacing:.22em;text-transform:uppercase;margin:0 0 14px}
+  .light .eyebrow{color:var(--gold-deep)}
+  .dark .eyebrow{color:var(--gold)}
+  h1,h2{font-family:var(--serif);font-weight:500;margin:0;line-height:1.04;letter-spacing:-.01em}
+  h2{font-size:clamp(30px,4.6vw,58px);max-width:20ch}
+  h2 em,h1 em{font-style:italic;color:var(--gold-deep)}
+  .dark h1 em{color:var(--gold)}
+  .lede{font-size:clamp(15px,1.5vw,19px);line-height:1.55;color:var(--muted);max-width:62ch;margin:18px 0 0}
+  .dark .lede{color:rgba(255,255,255,.82)}
+
+  /* ---------- cover ---------- */
+  .cover{flex:1;display:grid;grid-template-columns:minmax(0,1.08fr) minmax(310px,.92fr);align-items:center;gap:clamp(28px,5vw,80px);min-height:0}
+  .cover h1{font-size:clamp(48px,6.3vw,88px);max-width:12ch}
+  .cover-demo{width:min(100%,450px);justify-self:center;background:#fff;color:var(--ink);border-radius:20px;padding:18px;box-shadow:0 25px 70px rgba(0,0,0,.32);transform:rotate(2deg)}
+  .cover-demo-head{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:3px 4px 16px;font-weight:700;font-size:14px}
+  .cover-demo-head span{font-size:11px;color:var(--muted);font-weight:400}
+  .bubble{border-radius:15px;padding:13px 16px;font-size:13px;line-height:1.48;margin-top:14px;max-width:90%}
+  .bubble.question{background:#e9e9fa;margin-left:auto}
+  .bubble.answer{background:#fff0e5;border:1px solid #ffc69f}
+  .bubble strong{display:block;color:var(--navy);margin-bottom:5px}
+  .cover-demo-foot{border-top:1px solid var(--line);margin-top:18px;padding:13px 4px 1px;font-size:11px;color:var(--muted)}
+
+  /* ---------- generic blocks ---------- */
+  .cols{display:grid;gap:clamp(18px,3vw,44px);margin-top:clamp(20px,3.5vh,40px)}
+  .cols.c2{grid-template-columns:1fr 1fr}
+  .cols.c3{grid-template-columns:repeat(3,1fr)}
+  .block{border-top:1px solid var(--line);padding-top:16px}
+  .block h3{font-family:var(--serif);font-weight:500;font-size:clamp(20px,2.2vw,27px);margin:0 0 8px;line-height:1.2}
+  .block p{margin:0;font-size:15px;line-height:1.6;color:var(--muted)}
+  .block p b,.block li b{color:var(--ink)}
+  .block .tag{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.16em;
+    text-transform:uppercase;color:var(--gold-deep);margin-bottom:10px}
+  .stat-num{font-family:var(--serif);font-size:clamp(40px,5vw,68px);line-height:1;color:var(--ink)}
+  .stat-num em{font-style:italic;color:var(--gold-deep)}
+  .stat-lab{font-weight:700;font-size:14px;margin-top:8px}
+  .stat-sub{font-size:13.5px;color:var(--muted);line-height:1.5;margin-top:3px}
+  .note{margin-top:auto;padding-top:22px;font-size:13px;line-height:1.6;color:var(--muted);max-width:95ch}
+  .note b{color:var(--ink)}
+
+  /* ---------- slide 3 diagram ---------- */
+  .flow3{display:grid;grid-template-columns:1.05fr .95fr .8fr;gap:clamp(16px,3vw,40px);
+    align-items:center;margin-top:clamp(16px,3vh,34px)}
+  .before-after{display:flex;flex-direction:column;gap:20px}
+  .before-after p{margin:0;font-size:15px;line-height:1.6;color:var(--muted)}
+  .before-after b{color:var(--ink)}
+  .diagram{position:relative;min-height:300px}
+  .diagram svg{position:absolute;inset:0;width:100%;height:100%}
+  .diagram path{fill:none;stroke:#d8b6a0;stroke-width:1.2}
+  .diagram circle.dot{fill:var(--orange)}
+  .node{position:absolute;width:104px;height:104px;border:1px solid #d2ac96;border-radius:50%;
+    background:var(--cream2);display:flex;align-items:center;justify-content:center;text-align:center;
+    font-size:12.5px;font-weight:600;line-height:1.35;padding:12px;transform:translate(-50%,-50%)}
+  .node.center{width:148px;height:148px;background:var(--navy);border-color:var(--navy);color:#fff;
+    font-family:var(--serif);font-style:italic;font-size:21px;font-weight:500}
+  .node.center span{color:var(--gold)}
+  .side-stats{display:flex;flex-direction:column;gap:0}
+  .side-stats .s{padding:14px 0;border-bottom:1px solid var(--line)}
+  .side-stats .s:first-child{padding-top:0}
+  .side-stats .s:last-child{border-bottom:none}
+  .timeline{display:grid;grid-template-columns:repeat(5,1fr);gap:18px;
+    margin-top:clamp(18px,3.5vh,38px);border-top:1px solid var(--line);padding-top:0}
+  .step{position:relative;padding-top:26px}
+  .step .n{position:absolute;top:-15px;left:0;width:30px;height:30px;border-radius:50%;
+    border:1px solid #d2ac96;background:var(--cream);display:flex;align-items:center;justify-content:center;
+    font-size:12px;font-weight:700}
+  .step h4{margin:0 0 6px;font-size:15.5px}
+  .step p{margin:0;font-size:13.5px;line-height:1.55;color:var(--muted)}
+
+  /* ---------- hours chart ---------- */
+  .hours{display:grid;grid-template-columns:1.2fr .8fr;gap:clamp(20px,4vw,56px);
+    margin-top:clamp(18px,3vh,36px);align-items:start}
+  .bar-row{margin-bottom:26px}
+  .bar-lab{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:8px}
+  .bar-lab .who{font-weight:700;font-size:15px}
+  .bar-lab .val{font-family:var(--serif);font-size:30px}
+  .bar-track{height:26px;background:#f1e3d8;border-radius:4px;overflow:hidden}
+  .bar-fill{height:100%;border-radius:4px}
+  .bar-fill.manual{width:100%;background:linear-gradient(90deg,#33338c,var(--navy))}
+  .bar-fill.copilot{width:6.7%;min-width:14px;background:linear-gradient(90deg,#ff924f,var(--orange))}
+  .bar-cap{font-size:13px;color:var(--muted);margin-top:7px;line-height:1.5}
+  .premises{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px}
+  .premises h3{margin:0 0 12px;font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:var(--gold-deep)}
+  .premises ul{margin:0;padding-left:18px;font-size:14px;line-height:1.65;color:var(--muted)}
+  .premises li b{color:var(--ink)}
+  .why{margin-top:clamp(14px,2.5vh,26px);border-top:1px solid var(--line);padding-top:16px;
+    display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:start}
+  .why .q{font-family:var(--serif);font-style:italic;font-size:clamp(19px,2.2vw,26px);white-space:nowrap}
+  .why p{margin:0;font-size:14.5px;line-height:1.65;color:var(--muted);max-width:88ch}
+  .why p b{color:var(--ink)}
+
+  /* ---------- risks ---------- */
+  .risks{display:grid;grid-template-columns:1fr 1fr;gap:0 clamp(24px,4vw,56px);margin-top:clamp(16px,3vh,32px)}
+  .risk{border-top:1px solid var(--line);padding:16px 0;display:grid;grid-template-columns:34px 1fr;gap:14px}
+  .risk .x{width:26px;height:26px;border-radius:50%;border:1px solid #d2ac96;display:flex;
+    align-items:center;justify-content:center;font-size:13px;color:var(--gold-deep);font-weight:700;margin-top:2px}
+  .risk h3{margin:0 0 5px;font-size:16.5px}
+  .risk p{margin:0;font-size:14px;line-height:1.6;color:var(--muted)}
+
+  /* ---------- closing ---------- */
+  .format{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(16px,2.5vw,32px);margin-top:clamp(20px,3.5vh,40px)}
+  .format .block{border-top-color:rgba(255,255,255,.3)}
+  .format .mins{font-family:var(--serif);font-size:clamp(38px,4.6vw,60px);line-height:1;color:#fff}
+  .format .mins em{color:var(--gold);font-style:italic;font-size:.55em}
+  .format h3{color:#fff;margin-top:12px}
+  .format p{color:rgba(255,255,255,.78)}
+  .demo-list{margin:10px 0 0;padding-left:18px;font-size:14.5px;line-height:1.7;color:rgba(255,255,255,.85)}
+  .close-line{font-family:var(--serif);font-style:italic;font-size:clamp(20px,2.8vw,32px);
+    margin-top:clamp(22px,4vh,44px);color:#fff;max-width:34ch;line-height:1.35}
+  .close-line span{color:var(--gold)}
+
+  /* ---------- architecture ---------- */
+  .arch{display:flex;align-items:stretch;gap:0;margin-top:clamp(22px,4vh,44px);flex-wrap:wrap}
+  .arch .box{flex:1;min-width:150px;background:var(--card);border:1px solid var(--line);
+    border-radius:14px;padding:18px}
+  .arch .arrow{display:flex;align-items:center;padding:0 8px;color:var(--gold-deep);font-size:20px}
+  .arch h3{margin:0 0 6px;font-size:16px}
+  .arch .tech{font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--gold-deep)}
+  .arch p{margin:8px 0 0;font-size:13.5px;line-height:1.55;color:var(--muted)}
+  .architecture-flow{display:grid;grid-template-columns:minmax(0,1fr) 38px minmax(0,1.16fr) 38px minmax(0,1.16fr) 38px minmax(0,1fr);
+    align-items:start;gap:8px;margin-top:clamp(20px,3.5vh,38px)}
+  .architecture-card{min-height:148px;background:var(--card);border:1px solid var(--line);border-radius:16px;
+    padding:20px;box-shadow:0 8px 28px rgba(0,0,102,.05)}
+  .architecture-card.primary{background:var(--navy);border-color:var(--navy);color:#fff}
+  .architecture-card.ai{background:#fff0e5;border-color:#ffc69f;min-height:112px}
+  .architecture-card .label{display:block;font-size:10.5px;font-weight:700;letter-spacing:.16em;
+    text-transform:uppercase;color:var(--gold-deep);margin-bottom:10px}
+  .architecture-card.primary .label{color:var(--gold)}
+  .architecture-card h3{font-family:var(--serif);font-weight:500;font-size:clamp(21px,2.2vw,29px);line-height:1.15;margin:0 0 10px}
+  .architecture-card p{font-size:13.5px;line-height:1.5;color:var(--muted);margin:0}
+  .architecture-card.primary p{color:rgba(255,255,255,.84)}
+  .architecture-arrow{align-self:start;display:flex;align-items:center;justify-content:center;height:148px;
+    color:var(--gold-deep);font-size:27px;font-weight:600}
+  .architecture-branch{display:flex;flex-direction:column;align-items:center}
+  .architecture-branch .architecture-card{width:100%}
+  .architecture-vertical{height:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    color:var(--gold-deep);font-size:13px;font-weight:700;line-height:1}
+  .architecture-vertical::before,.architecture-vertical::after{content:"";height:10px;border-left:2px solid var(--orange)}
+  .architecture-foot{margin-top:clamp(16px,3vh,28px);padding:16px 20px;border-left:4px solid var(--orange);
+    background:#fff0e5;border-radius:0 12px 12px 0;font-size:14px;line-height:1.55;color:var(--ink)}
+  .architecture-foot b{color:var(--navy)}
+
+  /* ---------- footer / nav ---------- */
+  .footer{position:absolute;left:0;right:0;bottom:0;height:60px;display:flex;align-items:center;
+    justify-content:space-between;gap:12px;padding:0 clamp(16px,4vw,56px);
+    border-top:1px solid var(--line);background:inherit;z-index:5}
+  .deck.on-dark .footer{border-top-color:rgba(255,255,255,.22);color:#fff}
+  .footer .section{font-size:10.5px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;
+    color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .deck.on-dark .footer .section{color:#fff}
+  .pages{display:flex;gap:6px;align-items:center}
+  .pages button{width:36px;height:36px;min-height:36px;border-radius:50%;border:1px solid transparent;
+    background:transparent;color:inherit;font-size:13px;font-weight:600;padding:0}
+  .pages button.cur{background:var(--navy);color:#fff}
+  .deck.on-dark .pages button.cur{background:#fff;color:var(--navy)}
+  .nav-btns{display:flex;gap:6px;align-items:center}
+  .nav-btns button{border:1px solid var(--line);background:transparent;color:inherit;
+    border-radius:999px;padding:0 14px;font-size:13px;font-weight:600;height:36px}
+  .deck.on-dark .nav-btns button{border-color:rgba(255,255,255,.35)}
+  .nav-btns button:disabled{opacity:.35;cursor:default}
+
+  .notes{position:absolute;left:50%;transform:translateX(-50%);bottom:72px;z-index:6;
+    width:min(860px,calc(100vw - 32px));background:var(--navy);color:#fff;border-radius:14px;
+    padding:16px 20px;font-size:14px;line-height:1.65;box-shadow:0 18px 50px rgba(0,0,0,.35);display:none}
+  .notes.show{display:block}
+  .notes .nt{font-size:11px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--gold);margin-bottom:6px}
+  .progress{position:absolute;top:0;left:0;height:3px;background:var(--orange);z-index:7;transition:width .3s ease}
+  .deck.on-dark .progress{background:var(--gold)}
+
+  @media (max-width:900px){
+    .cover{grid-template-columns:1fr;align-content:center}
+    .cover h1{max-width:16ch}
+    .cover-demo{transform:none}
+    .orbit{display:none}
+    .cols.c2,.cols.c3,.format,.risks,.hours{grid-template-columns:1fr}
+    .flow3{grid-template-columns:1fr}
+    .diagram{min-height:280px;max-width:420px;margin:0 auto;width:100%}
+    .timeline{grid-template-columns:1fr;gap:14px}
+    .step{padding-top:0;padding-left:44px}
+    .step .n{top:0}
+    .why{grid-template-columns:1fr}
+    .arch{flex-direction:column}
+    .arch .arrow{transform:rotate(90deg);justify-content:center;padding:4px 0}
+    .architecture-flow{grid-template-columns:1fr;gap:0}
+    .architecture-card{min-height:0}
+    .architecture-card.ai{min-height:0}
+    .architecture-arrow{height:36px;transform:rotate(90deg)}
+    .architecture-vertical{height:36px}
+    .footer .section{display:none}
+    .pages{display:none}
+    .counter{display:block !important}
+    .nav-btns button.wide{display:none}
+    .slide{padding-bottom:84px}
+  }
+  @media print{
+    .deck{height:auto;overflow:visible}
+    .slide{position:relative;display:flex !important;min-height:100vh;page-break-after:always}
+    .footer,.progress,.notes{display:none !important}
+  }
+  @media (prefers-reduced-motion:reduce){.progress{transition:none}}
+</style>
+</head>
+<body>
+<div class="deck" id="deck">
+  <div class="progress" id="progress"></div>
+
+  <!-- 1 · CAPA -->
+  <section class="slide dark" data-section="Gerente Copilot">
+    <div class="cover">
+      <h1>Transforme tempo operacional em <em>relacionamento com o cliente.</em></h1>
+      <div class="cover-demo" aria-label="Exemplo de conversa sobre cartão">
+        <div class="cover-demo-head">Conversa sobre o cliente <span>Fernanda Lima</span></div>
+        <div class="bubble question">Qual cartão combina com o histórico da Fernanda?</div>
+        <div class="bubble answer"><strong>Assistente</strong>O Global Cashback é a indicação calculada para o perfil de compras internacionais. O cartão atual é o Essencial.</div>
+        <div class="bubble question">Quero solicitar a troca para o Global Cashback.</div>
+        <div class="bubble answer"><strong>Assistente</strong>Revise o cartão atual, o destino e a anuidade antes de confirmar a solicitação.</div>
+        <div class="cover-demo-foot">Histórico do cliente · comparação de cartões · atendimento acompanhado</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2 · PROBLEMA -->
+  <section class="slide light" data-section="O problema de negócio">
+    <p class="eyebrow">O problema de negócio</p>
+    <h2>O gerente gasta o tempo <em>analisando</em>, não relacionando</h2>
+    <p class="lede">Recomendar um cartão parece simples. Na prática, é abrir 12 meses de gastos, comparar alternativas, fazer conta e montar uma justificativa que o cliente entenda — cliente a cliente, na mão.</p>
+    <div class="cols c3">
+      <div class="block">
+        <span class="tag">Tempo</span>
+        <h3>Preparação longa</h3>
+        <p>Histórico, comparação de cartões, cashback, pontos e anuidade: <b>dezenas de minutos</b> antes da conversa começar.</p>
+      </div>
+      <div class="block">
+        <span class="tag">Consistência</span>
+        <h3>Cada gerente, um critério</h3>
+        <p>Sem uma regra comum, dois clientes parecidos podem receber <b>recomendações diferentes</b> — e ninguém sabe dizer por quê.</p>
+      </div>
+      <div class="block">
+        <span class="tag">Confiança</span>
+        <h3>O cliente não vê o porquê</h3>
+        <p>“Este cartão é melhor para você” sem números do próprio gasto soa como venda, <b>não como orientação</b>.</p>
+      </div>
+    </div>
+    <p class="note">O custo aqui não é só operacional: é <b>tempo de relacionamento que não acontece</b> — a conversa sobre objetivos, família e próximos passos fica para depois.</p>
+  </section>
+
+  <!-- 3 · DO PROBLEMA AO ATENDIMENTO -->
+  <section class="slide light" data-section="Da dor ao atendimento">
+    <p class="eyebrow">Da dor ao atendimento</p>
+    <h2>Menos busca e cálculo. <em>Mais conversa com o cliente.</em></h2>
+    <p class="lede">As informações já existem, mas estão espalhadas. O Copilot reúne o contexto no chat, calcula a comparação de cartões e ajuda o gerente a explicar e conduzir solicitações.</p>
+    <div class="cols c3">
+      <div class="block"><span class="tag">Antes · a dor</span><h3>Informação fragmentada</h3><p>O gerente procura histórico, cartão atual e protocolos em lugares diferentes; depois compara benefícios e monta a justificativa.</p></div>
+      <div class="block"><span class="tag">Agora · a solução</span><h3>Uma conversa por cliente</h3><p>O chat reúne o histórico disponível do cliente em um só lugar, facilita a consulta e apoia as decisões do gerente. Também auxilia na troca de cartão, na contestação de compras e no pedido de segunda via, sempre com revisão e confirmação do gerente antes de cada ação.</p></div>
+      <div class="block"><span class="tag">Impacto no atendimento</span><h3>Tempo para relacionar</h3><p>Com menos tarefas operacionais, o gerente pode analisar cada situação, entender as necessidades do cliente e conduzir uma conversa mais humana.</p></div>
+    </div>
+    <p class="note">A indicação considera <b>gastos, benefícios e anuidade</b>. O assistente ajuda a explicar o resultado; o gerente revisa antes de registrar qualquer solicitação.</p>
+    <div class="timeline" aria-label="Fluxo do atendimento no chat">
+      <div class="step"><span class="n">01</span><h4>Seleciona o cliente</h4><p>A conversa fica separada por cliente e sessão.</p></div>
+      <div class="step"><span class="n">02</span><h4>Entende o histórico</h4><p>Reúne gastos, cartão atual, compras e pedidos anteriores.</p></div>
+      <div class="step"><span class="n">03</span><h4>Avalia cartões e compras</h4><p>Compara benefícios e custos dos cartões ou verifica se uma compra é elegível para contestação.</p></div>
+      <div class="step"><span class="n">04</span><h4>Orienta a conversa</h4><p>Apresenta uma justificativa clara e responde às dúvidas do gerente.</p></div>
+      <div class="step"><span class="n">05</span><h4>Revisa e confirma</h4><p>O pedido só é registrado após o gerente revisar e confirmar.</p></div>
+    </div>
+  </section>
+
+  <!-- 4 · FUNCIONALIDADES -->
+  <section class="slide light" data-section="Funcionalidades">
+    <p class="eyebrow">Funcionalidades</p>
+    <h2>O que o gerente consegue <em>fazer na plataforma</em></h2>
+    <div class="cols c3">
+      <div class="block"><h3>Indicar o cartão adequado</h3><p>Compara o cartão atual com outras opções e explica quando vale trocar ou manter.</p></div>
+      <div class="block"><h3>Entender o cliente em uma conversa</h3><p>Responde sobre gastos, cartão atual, compras e solicitações anteriores.</p></div>
+      <div class="block"><h3>Contestar uma compra</h3><p>Mostra a compra, verifica se o pedido pode ser aberto e sugere como explicar os próximos passos.</p></div>
+      <div class="block"><h3>Pedir troca ou segunda via</h3><p>O gerente informa o pedido, revisa os dados e confirma a abertura do protocolo pelo chat.</p></div>
+      <div class="block"><h3>Acompanhar solicitações</h3><p>Consulta protocolos de contestação, troca e segunda via, com o status de cada pedido.</p></div>
+      <div class="block"><h3>IA apoia, gerente confirma</h3><p>A IA explica as indicações e apoia as decisões. Ações concretas só são executadas após a confirmação explícita do gerente.</p></div>
+    </div>
+    <p class="note">Os dados foram criados para a demonstração. A plataforma não contrata cartões, decide crédito, emite segunda via ou garante estorno.</p>
+  </section>
+
+  <!-- 5 · ARQUITETURA E FLUXO -->
+  <section class="slide light" data-section="Arquitetura e fluxo">
+    <p class="eyebrow">Arquitetura e fluxo</p>
+    <h2>Como uma pergunta vira <em>orientação</em></h2>
+    <p class="lede">O gerente conversa no navegador. A aplicação reúne os dados atuais, usa regras consistentes para calcular e verificar, e traz a explicação para revisão.</p>
+    <div class="architecture-flow" aria-label="Fluxo: gerente no navegador, aplicação Python, servidor MCP em Go e banco SQLite; a aplicação também consulta a OpenAI">
+      <div class="architecture-card">
+        <span class="label">01 · Pergunta e decisão</span>
+        <h3>Gerente</h3>
+        <p>Seleciona o cliente, pergunta no chat e confirma os pedidos após revisar.</p>
+      </div>
+      <div class="architecture-arrow" aria-hidden="true">↔</div>
+      <div class="architecture-branch">
+        <div class="architecture-card primary">
+          <span class="label">02 · Conduz a conversa</span>
+          <h3>Aplicação Python</h3>
+          <p>Consulta as ferramentas MCP, reúne o contexto e controla a confirmação.</p>
+        </div>
+        <div class="architecture-vertical" aria-hidden="true">↕</div>
+        <div class="architecture-card ai">
+          <span class="label">Explica</span>
+          <h3>OpenAI</h3>
+          <p>Redige a resposta com os fatos enviados pela aplicação.</p>
+        </div>
+      </div>
+      <div class="architecture-arrow" aria-hidden="true">↔</div>
+      <div class="architecture-card">
+        <span class="label">03 · Consulta e calcula</span>
+        <h3>MCP em Go</h3>
+        <p>Busca dados, compara cartões e verifica regras de contestação.</p>
+      </div>
+      <div class="architecture-arrow" aria-hidden="true">↔</div>
+      <div class="architecture-card">
+        <span class="label">04 · Guarda os dados</span>
+        <h3>Banco SQLite</h3>
+        <p>Histórico, cartões, compras e protocolos do cliente.</p>
+      </div>
+    </div>
+    <div class="architecture-foot"><b>Fronteira clara:</b> cálculos e elegibilidade vêm do Go; a OpenAI explica com base no contexto recebido. O gerente revisa antes de registrar uma solicitação.</div>
+  </section>
+
+  <div class="notes" id="notes" role="status"></div>
+
+  <footer class="footer">
+    <span class="section" id="footSection"></span>
+    <span class="counter" id="counter" style="display:none;font-family:var(--serif);font-size:18px">01 / 05</span>
+    <nav class="pages" id="pages" aria-label="Slides"></nav>
+    <div class="nav-btns">
+      <button type="button" class="wide" id="btnNotes" title="Notas do apresentador (N)">Notas</button>
+      <button type="button" class="wide" id="btnFull" title="Tela cheia (F)">Apresentar</button>
+      <button type="button" id="btnPrev" aria-label="Slide anterior">←</button>
+      <button type="button" id="btnNext" aria-label="Próximo slide">→</button>
+    </div>
+  </footer>
+</div>
+
+<script>
+(function(){
+  var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+  var deck = document.getElementById('deck');
+  var pages = document.getElementById('pages');
+  var footSection = document.getElementById('footSection');
+  var progress = document.getElementById('progress');
+  var notesBox = document.getElementById('notes');
+  var btnPrev = document.getElementById('btnPrev');
+  var btnNext = document.getElementById('btnNext');
+  var cur = 0;
+
+  var NOTES = [
+    'Abertura: o gerente recupera tempo para analisar cada caso e conversar com o cliente. Os próximos slides mostram como o chat reúne o histórico, apoia decisões e conduz solicitações com confirmação do gerente.',
+    'Problema: informações espalhadas, comparação trabalhosa e dificuldade de explicar a indicação com base no histórico do cliente.',
+    'Síntese: mostrar a jornada do gerente, da seleção do cliente à confirmação de um pedido. O ganho de tempo é uma oportunidade a medir em um piloto.',
+    'Funcionalidades: recomendação, perguntas sobre o cliente, contestação, troca, segunda via e acompanhamento dos protocolos.',
+    'Arquitetura: o gerente pergunta no navegador. O Python conduz as consultas ao MCP em Go, que lê o SQLite e aplica os cálculos e as regras. O Python envia à OpenAI o contexto selecionado para redigir a resposta. A OpenAI não acessa diretamente o banco nem escolhe as ferramentas. O gerente revisa antes de confirmar um pedido. Em seguida, abrir a demonstração ao vivo.'
+  ];
+
+  slides.forEach(function(_, i){
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = (i + 1 < 10 ? '0' : '') + (i + 1);
+    b.setAttribute('aria-label', 'Ir para o slide ' + (i + 1));
+    b.addEventListener('click', function(){ go(i); });
+    pages.appendChild(b);
+  });
+  var pageBtns = Array.prototype.slice.call(pages.children);
+
+  function go(i){
+    cur = Math.max(0, Math.min(slides.length - 1, i));
+    slides.forEach(function(s, j){ s.classList.toggle('active', j === cur); s.scrollTop = 0; });
+    pageBtns.forEach(function(b, j){ b.classList.toggle('cur', j === cur); });
+    var dark = slides[cur].classList.contains('dark');
+    deck.classList.toggle('on-dark', dark);
+    footSection.textContent = slides[cur].getAttribute('data-section') || '';
+    document.getElementById('counter').textContent =
+      (cur + 1 < 10 ? '0' : '') + (cur + 1) + ' / ' + (slides.length < 10 ? '0' : '') + slides.length;
+    progress.style.width = ((cur + 1) / slides.length * 100) + '%';
+    btnPrev.disabled = cur === 0;
+    btnNext.disabled = cur === slides.length - 1;
+    notesBox.innerHTML = '<div class="nt">Notas do apresentador · slide ' + (cur + 1) + '</div>' + NOTES[cur];
+    if (location.hash !== '#slide-' + (cur + 1)) {
+      history.replaceState(null, '', '#slide-' + (cur + 1));
+    }
+  }
+
+  btnPrev.addEventListener('click', function(){ go(cur - 1); });
+  btnNext.addEventListener('click', function(){ go(cur + 1); });
+  document.getElementById('btnNotes').addEventListener('click', function(){
+    notesBox.classList.toggle('show');
+  });
+  document.getElementById('btnFull').addEventListener('click', function(){
+    if (document.fullscreenElement) { document.exitFullscreen(); }
+    else if (deck.requestFullscreen) { deck.requestFullscreen(); }
+  });
+
+  document.addEventListener('keydown', function(e){
+    if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); go(cur + 1); }
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); go(cur - 1); }
+    else if (e.key === 'Home') { go(0); }
+    else if (e.key === 'End') { go(slides.length - 1); }
+    else if (e.key === 'n' || e.key === 'N') { notesBox.classList.toggle('show'); }
+    else if (e.key === 'f' || e.key === 'F') { document.getElementById('btnFull').click(); }
+  });
+
+  var touchX = null;
+  deck.addEventListener('touchstart', function(e){ touchX = e.changedTouches[0].clientX; }, {passive:true});
+  deck.addEventListener('touchend', function(e){
+    if (touchX === null) return;
+    var dx = e.changedTouches[0].clientX - touchX;
+    if (Math.abs(dx) > 60) go(cur + (dx < 0 ? 1 : -1));
+    touchX = null;
+  }, {passive:true});
+
+  function fromHash(){
+    var m = location.hash.match(/#slide-(\d+)/);
+    go(m ? parseInt(m[1], 10) - 1 : 0);
+  }
+  window.addEventListener('hashchange', fromHash);
+  fromHash();
+})();
+</script>
+</body>
+</html>
