@@ -119,7 +119,15 @@ class FlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(context["protocols"][0]["id"], "case-0999")
         self.assertEqual(context["protocols"][1]["type"], "card_reissue")
         self.assertNotIn("events", context["spending"])
-        self.assertEqual(len([call for call in self.client.calls if call[0] == "rank_card_recommendations"]), 1)
+        self.assertTrue(context["transactions"][0]["dispute_eligibility"]["eligible"])
+        self.assertIn(("check_dispute_eligibility", {"client_id":"cli-001", "transaction_id":"tx-1002"}), self.client.calls)
+        self.client.eligible = False
+        await a.chat_reply("cli-001", "Ainda posso contestar?", [])
+        updated = a.llm.generate_chat.await_args.args[0]
+        self.assertFalse(updated["transactions"][0]["dispute_eligibility"]["eligible"])
+        self.assertEqual(updated["transactions"][0]["dispute_eligibility"]["reasons"], ["regra fictícia"])
+        self.assertNotIn("open_dispute_case", [call[0] for call in self.client.calls])
+        self.assertEqual(len([call for call in self.client.calls if call[0] == "rank_card_recommendations"]), 2)
 
     async def test_expired_approval_is_renewed_once(self):
         from mcp_client import ApprovalExpired

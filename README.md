@@ -40,12 +40,12 @@ O modo online exige chave e modelo não vazios. Credenciais ou modelo inválidos
 
 **Uma chamada real à OpenAI foi validada em 18/12/2026 com `gpt-6.1-terra`; a avaliação completa de qualidade continua pendente.** A demo do case deve incluir uma resposta com fonte `openai`; offline/fallback são contingência.
 
-## Recomendação de cartões
+## Indicação de cartões pelo chat
 
-1. Na aba **Recomendação**, selecione Fernanda Lima e clique em **Sugerir cartão**: o cartão atual é **Essencial** e a sugestão é **Global Cashback**, sustentada pelo gasto internacional e pelo ganho líquido estimado.
-2. Selecione Ricardo Nogueira: o cartão atual é **Cotidiano Cashback** e a sugestão é **Viajante Milhas**, com gastos em passagens e hospedagem apresentados separadamente das compras internacionais.
-3. Selecione Beatriz Oliveira: o cartão atual é **Essencial** e a indicação é **mantê-lo**, pois nenhuma troca apresenta ganho líquido estimado.
-4. Compare retorno, anuidade e benefício líquido anual estimado de quatro cartões. Use mês, categoria e paginação para consultar o histórico de 12 meses.
+1. Na aba **Chat**, selecione Fernanda Lima e pergunte: “Qual é o cartão atual e por que o Global Cashback é indicado?” A resposta relaciona o cartão **Essencial**, os gastos internacionais e o ganho líquido estimado.
+2. Selecione Ricardo Nogueira e pergunte: “Qual cartão você indica para o Ricardo e como as viagens entram no cálculo?” O cartão atual é **Cotidiano Cashback** e a indicação é **Viajante Milhas**.
+3. Selecione Beatriz Oliveira e pergunte: “Vale trocar o cartão da Beatriz?” A indicação é **manter o Essencial**, pois nenhuma troca apresenta ganho líquido estimado.
+4. Peça no chat a comparação de retorno, anuidade e benefício líquido estimado entre os cartões para entender a indicação.
 
 O Go calcula os agregados e a ordem dos produtos apenas com compras liquidadas. Benefício líquido = cashback + valor de referência dos pontos − anuidade. A referência adotada é de **R$ 0,01 por ponto**; não inclui impostos, câmbio ou condições externas. A OpenAI recebe o cartão atual, o perfil agregado, os quatro produtos e a comparação calculada, e explica a indicação de manter ou trocar. O Python valida que a resposta coincide com a escolha calculada no Go; se for inválida ou indisponível, mostra uma explicação determinística identificada. A recomendação não abre proposta nem determina elegibilidade de crédito.
 
@@ -53,9 +53,9 @@ O Go calcula os agregados e a ordem dos produtos apenas com compras liquidadas. 
 
 O **Chat é a primeira aba e abre por padrão**. Selecione um dos cinco clientes e pergunte, por exemplo, “Qual é o cartão atual e por que valeria trocar?”, “Quais contestações estão abertas?” ou “A segunda via já foi emitida?”. O Python consulta dados atualizados no MCP para cada resposta: perfil agregado e cartões, compras disponíveis para contestação e protocolos de contestação, segunda via e troca de cartão. As compras individuais do histórico anual não são enviadas à OpenAI. Uma solicitação de troca ou segunda via em aberto não significa que o cartão foi alterado ou emitido.
 
-A conversa guarda as últimas oito perguntas e respostas por cliente durante a sessão de uma hora. A memória fica apenas no processo Python e se perde ao reiniciar a aplicação. As chamadas usam `store=False`. O botão **Limpar conversa** apaga o histórico daquele cliente na sessão atual. Em modo offline ou falha da OpenAI, o chat mostra o erro e não acrescenta uma resposta à memória. O chat não registra contestação nem altera cartão.
+A conversa guarda as últimas oito perguntas e respostas por cliente durante a sessão de uma hora. A memória fica apenas no processo Python e se perde ao reiniciar a aplicação. As chamadas usam `store=False`. O botão **Limpar conversa** apaga o histórico daquele cliente na sessão atual. Em modo offline ou falha da OpenAI, o chat mostra o erro e não acrescenta uma resposta à memória. A IA não registra solicitações nem altera cartões. O gerente pode solicitar a análise de contestação por mensagem e registrar a solicitação após revisão e confirmação textual explícita.
 
-O prompt `client-chat-v2` responde primeiro ao assunto perguntado: pedidos amplos de resumo recebem uma visão curta, enquanto perguntas seguintes podem pedir valores, comparação ou detalhes dos protocolos. A conversa anterior ajuda a resolver referências como “esse cartão”; os fatos atualizados do MCP continuam prevalecendo.
+O prompt `client-chat-v7` responde primeiro ao assunto perguntado: pedidos amplos de resumo recebem uma visão curta, enquanto perguntas seguintes podem pedir valores, comparação ou detalhes dos protocolos. A conversa anterior ajuda a resolver referências como “esse cartão”; os fatos atualizados do MCP continuam prevalecendo.
 
 ## Observabilidade
 
@@ -144,8 +144,6 @@ Propostas em revisão e sessões ficam em memória na aplicação (15 minutos e 
 - [Plano e rastreabilidade dos requisitos](docs/plano-poc.md)
 - [Decisões e limitações](docs/decisions.md)
 - [Relatório de validação](docs/validation.md)
-- [Apresentação e demo](docs/presentation.md)
-- [Perguntas para discussão](docs/qa.md)
 - [Plano e limites da observabilidade](docs/plano-observabilidade.md)
 
 O uso de assistentes de IA no desenvolvimento está declarado conforme permitido pelo enunciado. O repositório já foi publicado no GitHub; os scripts locais não fazem publicação nem envio do link da apresentação.
@@ -155,3 +153,27 @@ O uso de assistentes de IA no desenvolvimento está declarado conforme permitido
 A API permite até quatro análises simultâneas por processo e dez solicitações de análise por sessão a cada minuto, contando chat, recomendação e preparação de contestação. Ao atingir o limite, retorna HTTP 429. O contexto do chat inclui no máximo vinte protocolos, priorizando os ativos, e informa à IA quando a lista é parcial. As consultas de protocolos aceitam paginação.
 
 Uma aprovação expirada pode ser renovada na confirmação somente depois de o domínio verificar que aquela tentativa não corresponde a uma operação já concluída. Falhas com resultado de escrita incerto preservam o token para a consulta idempotente. O painel distingue o ID da execução do ID da operação de confirmação.
+
+## Contestação dentro do chat
+
+Digite, por exemplo: “Quero contestar uma compra”. O chat pede a compra e o motivo que faltarem e esclarece referências ambíguas. Você também pode informar tudo em uma mensagem: “Quero contestar a compra tx-3001 porque não reconheço a cobrança”.
+
+Com os dados completos, o sistema executa a mesma análise de Preparar atendimento: consulta o MCP, verifica elegibilidade e apresenta fatos, resumo e fala sugerida na conversa. Para registrar após a revisão, digite **confirmar contestação**. Para descartar, digite **cancelar contestação**. Não há formulário ou botão adicional. O protocolo retornado pelo MCP aparece na conversa e a lista de protocolos é atualizada.
+
+A IA extrai a compra e o motivo e solicita apenas a análise; não autoriza registros. O Python reconhece a confirmação textual exata e usa a mesma operação de confirmação da aba Contestação, preservando validações, autorização e idempotência. Um “sim” isolado não registra a solicitação.
+
+A análise pendente fica separada por cliente e sessão no Python por quinze minutos. Recarregar a página preserva a conversa durante a sessão; limpar a conversa, cancelar, expirar a sessão ou reiniciar a aplicação descarta a análise. Protocolos já registrados permanecem no banco. A memória contém até oito interações; chamadas à OpenAI usam `store=False`.
+
+O contexto do chat inclui a elegibilidade atual de cada compra disponível, consultada no MCP a cada pergunta. A IA distingue compras elegíveis de compras bloqueadas, sem inferir elegibilidade pela lista de protocolos. O contexto é restrito ao cliente selecionado.
+
+## Solicitação de troca de cartão pelo chat
+
+O gerente pode pedir, por exemplo, “Quero solicitar a troca para o Global Cashback”. O chat prepara uma revisão com cartão atual, destino e anuidade. A mensagem exata **“confirmar troca de cartão”** registra um protocolo de solicitação no MCP; **“cancelar troca de cartão”** descarta a revisão. A abertura do protocolo não altera o cartão atual nem aprova a troca. A revisão é vinculada ao cliente e à sessão por quinze minutos. A aprovação interna vincula o destino e a operação; a escrita é idempotente. A lista de protocolos é atualizada após o registro. Se já houver pedido ativo para o mesmo cartão de destino, o chat mostra o protocolo existente e não abre outro.
+
+## Segunda via pelo chat
+
+O gerente pode pedir “Quero solicitar uma segunda via; o cartão foi danificado”. Com o motivo informado, o chat mostra o cartão atual e o relato para revisão. Somente a mensagem exata **“confirmar segunda via”** registra o pedido; **“cancelar segunda via”** o descarta. A emissão não é automática. O MCP exige aprovação vinculada ao cliente e ao motivo, preserva idempotência e impede outro pedido ativo de segunda via para o mesmo cliente.
+
+A migração 5 deixa Fernanda e Beatriz sem o pedido inicial de segunda via, permitindo demonstrar a abertura do protocolo. Ricardo mantém o pedido `req-4001` para consulta. A migração remove apenas as duas linhas iniciais com identificadores e descrições esperados; protocolos registrados depois continuam no banco.
+
+A migração 6 remove apenas o pedido inicial `req-3002` da Fernanda, quando ainda corresponde exatamente ao registro original e não está ligado a uma operação de escrita. Assim é possível demonstrar no chat a solicitação de troca do Essencial para Global Cashback. Reiniciar os containers não limpa o volume; pedidos novos permanecem registrados.

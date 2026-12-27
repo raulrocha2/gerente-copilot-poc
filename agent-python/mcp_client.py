@@ -98,3 +98,41 @@ async def approve(settings, proposal):
     finally:
         telemetry.step(current(), "approval", "register_approval", start,
                        status="error" if error_code else "success", error_code=error_code)
+
+async def approve_card_change(settings, proposal):
+    url = settings.mcp_url.rsplit('/', 1)[0] + '/internal/card-change-approvals'
+    start = time.monotonic()
+    error_code = None
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            response = await client.post(url, json=proposal,
+                headers={'Authorization': 'Bearer ' + settings.approval_token,
+                         'X-Request-ID': trace_id(proposal['idempotency_key'])})
+            if response.status_code != 200:
+                raise MCPError('Aprovação da troca recusada. Revise o cartão de destino.')
+            return response.json()['approval_token']
+    except Exception as exc:
+        error_code = type(exc).__name__
+        raise
+    finally:
+        telemetry.step(current(), 'approval', 'card_change_approval', start,
+                       status='error' if error_code else 'success', error_code=error_code)
+
+async def approve_reissue(settings, proposal):
+    url = settings.mcp_url.rsplit('/', 1)[0] + '/internal/reissue-approvals'
+    start = time.monotonic()
+    error_code = None
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            response = await client.post(url, json=proposal,
+                headers={'Authorization': 'Bearer ' + settings.approval_token,
+                         'X-Request-ID': trace_id(proposal['idempotency_key'])})
+            if response.status_code != 200:
+                raise MCPError('Aprovação da segunda via recusada. Revise a solicitação.')
+            return response.json()['approval_token']
+    except Exception as exc:
+        error_code = type(exc).__name__
+        raise
+    finally:
+        telemetry.step(current(), 'approval', 'reissue_approval', start,
+                       status='error' if error_code else 'success', error_code=error_code)

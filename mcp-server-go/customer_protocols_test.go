@@ -9,6 +9,11 @@ func TestCustomerProtocolsByClient(t *testing.T) {
 		want := 4
 		if id == "cli-001" {
 			want = 5
+		} else if id == "cli-101" || id == "cli-103" {
+			want = 3
+			if id == "cli-101" {
+				want = 2
+			}
 		} // Existing contestation remains.
 		if err != nil || len(protocols) != want {
 			t.Fatalf("%s: protocols=%+v err=%v", id, protocols, err)
@@ -26,7 +31,15 @@ func TestCustomerProtocolsByClient(t *testing.T) {
 				t.Fatalf("card change request without card context: %+v", p)
 			}
 		}
-		if types["purchase_dispute"] != want-2 || types["card_reissue"] != 1 || types["card_change"] != 1 {
+		reissues := 1
+		if id == "cli-101" || id == "cli-103" {
+			reissues = 0
+		}
+		changes := 1
+		if id == "cli-101" {
+			changes = 0
+		}
+		if types["purchase_dispute"] != want-reissues-changes || types["card_reissue"] != reissues || types["card_change"] != changes {
 			t.Fatalf("unexpected protocol types for %s: %+v", id, types)
 		}
 	}

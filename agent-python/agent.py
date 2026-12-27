@@ -23,7 +23,7 @@ class Agent:
         briefing = await self.llm.generate_card(ranking, op)
         return {"ranking": ranking, "briefing": asdict(briefing)}
 
-    async def chat_reply(self, client_id, question, history):
+    async def chat_reply(self, client_id, question, history, dispute=None, card_change=None, card_reissue=None):
         op = operation_id()
         async with self.connector(self.settings, op) as client:
             profile = await client.call_tool("get_client_profile", {"client_id": client_id})
@@ -31,6 +31,10 @@ class Agent:
             transactions = await client.call_tool("get_recent_transactions", {"client_id": client_id, "limit": 50})
             summary = await client.call_tool("get_transaction_summary", {"client_id": client_id})
             protocols = await client.call_tool("list_customer_protocols", {"client_id": client_id, "limit": 21, "offset": 0})
+            eligibility = {}
+            for transaction in transactions["transactions"]:
+                eligibility[transaction["id"]] = await client.call_tool("check_dispute_eligibility", {
+                    "client_id": client_id, "transaction_id": transaction["id"]})
         context = {"profile": {"name": profile["name"], "segment": profile["segment"]},
                    "spending": ranking["profile"], "cards": ranking["cards"],
                    "current_card_id": ranking["current_card_id"],
@@ -45,6 +49,14 @@ class Agent:
         context["transactions"] = [{key: item[key] for key in
                                     ("id", "date", "merchant", "description", "amount_cents", "status")}
                                    for item in context["transactions"]]
+        for transaction in context["transactions"]:
+            transaction["dispute_eligibility"] = eligibility[transaction["id"]]
+        if dispute is not None:
+            context["dispute"] = dispute
+        if card_change is not None:
+            context["card_change"] = card_change
+        if card_reissue is not None:
+            context["card_reissue"] = card_reissue
         return await self.llm.generate_chat(context, history, question, op)
 
     async def prepare(self, client_id, transaction_id, reason, session_id):

@@ -154,6 +154,15 @@ func (s *Store) migrate() error {
 	if err := s.migrateCustomerProtocols(tx); err != nil {
 		return err
 	}
+	if err := s.migrateCardChange(tx); err != nil {
+		return err
+	}
+	if err := s.migrateReissue(tx); err != nil {
+		return err
+	}
+	if err := s.migrateDemoCardChange(tx); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 func brazil() *time.Location {

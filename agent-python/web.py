@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from agent import Agent, public_result
+from chat_dispute import reply_in_chat
 from config import Settings
 from llm import BriefingService, LLMConfigurationError
 from mcp_client import MCPError, connect
@@ -234,20 +235,20 @@ def create_app(settings=None, agent_override=None):
 
     @app.post("/api/chat/{client_id}/messages")
     async def chat_message(client_id: str, body: ChatQuestion, request: Request):
-        _, info = session(request, write=True)
+        sid, info = session(request, write=True)
         if not client_id.startswith("cli-") or len(client_id) != 7 or not client_id[4:].isdigit():
             raise HTTPException(422, "Cliente inválido")
         lock = info["chat_locks"].setdefault(client_id, asyncio.Lock())
         async with capacity(info), lock:
             history = info["chats"].get(client_id, [])
-            reply = await request.app.state.agent.chat_reply(client_id, body.question, history)
-            entry = {"question": body.question, "answer": reply["answer"], "sources": reply["sources"]}
+            reply = await reply_in_chat(request.app.state.agent, info, sid, client_id, body.question, history)
+            entry = {"question": body.question, **reply}
             info["chats"][client_id] = (history + [entry])[-8:]
             return {"message": entry, "messages": info["chats"][client_id]}
 
     @app.delete("/api/chat/{client_id}")
     async def clear_chat(client_id: str, request: Request):
-        _, info = session(request, write=True)
+        sid, info = session(request, write=True)
         if not client_id.startswith("cli-") or len(client_id) != 7 or not client_id[4:].isdigit():
             raise HTTPException(422, "Cliente inválido")
         lock = info["chat_locks"].get(client_id)
@@ -255,6 +256,9 @@ def create_app(settings=None, agent_override=None):
             return {"messages": []}
         async with lock:
             info["chats"].pop(client_id, None)
+            info.get("disputes", {}).pop(client_id, None)
+            info.get("card_changes", {}).pop(client_id, None)
+            info.get("card_reissues", {}).pop(client_id, None)
         return {"messages": []}
 
     @app.post("/api/prepare")

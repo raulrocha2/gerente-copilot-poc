@@ -9,3 +9,7 @@ audit.log
 *.db-shm
 *.db-wal
 output/
+docs/roteiro-apresentacao-local.md
+docs/business-presentation.html
+docs/presentation.md
+docs/qa.md

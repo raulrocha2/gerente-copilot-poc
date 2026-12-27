@@ -93,6 +93,8 @@ func makeMCP(s *Store) *mcp.Server {
 	register(server, "rank_card_recommendations", "Calcula benefícios e classifica cartões conforme o histórico de compras.", func(a CardRankingArgs) (CardRanking, error) {
 		return s.RankCards(a.ClientID)
 	})
+	register(server, "open_card_change_request", "Registra pedido de troca após aprovação humana; não altera o cartão atual.", func(a CardChangeWrite) (CustomerProtocol, error) { return s.OpenCardChange(a) })
+	register(server, "open_card_reissue_request", "Registra pedido de segunda via após aprovação humana; não emite cartão.", func(a ReissueWrite) (CustomerProtocol, error) { return s.OpenReissue(a) })
 	return server
 }
 func auth(token string, next http.Handler) http.Handler {
@@ -142,6 +144,54 @@ func handler(s *Store, token, approvalKey string) http.Handler {
 		slog.Info("approval_created", "operation_id", p.IdempotencyKey)
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]string{"approval_token": t})
+	})))
+	mux.Handle("/internal/card-change-approvals", auth(approvalKey, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "POST" {
+			http.Error(w, "method not allowed", 405)
+			return
+		}
+		var p CardChangeRequest
+		dec := json.NewDecoder(r.Body)
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&p); err != nil {
+			http.Error(w, "invalid proposal", 400)
+			return
+		}
+		if err := dec.Decode(&struct{}{}); err != io.EOF {
+			http.Error(w, "invalid body", 400)
+			return
+		}
+		token, err := s.ApproveCardChange(p)
+		if err != nil {
+			http.Error(w, err.Error(), 409)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]string{"approval_token": token})
+	})))
+	mux.Handle("/internal/reissue-approvals", auth(approvalKey, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "POST" {
+			http.Error(w, "method not allowed", 405)
+			return
+		}
+		var p ReissueRequest
+		dec := json.NewDecoder(r.Body)
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&p); err != nil {
+			http.Error(w, "invalid proposal", 400)
+			return
+		}
+		if err := dec.Decode(&struct{}{}); err != io.EOF {
+			http.Error(w, "invalid body", 400)
+			return
+		}
+		token, err := s.ApproveReissue(p)
+		if err != nil {
+			http.Error(w, err.Error(), 409)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]string{"approval_token": token})
 	})))
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), time.Second)
