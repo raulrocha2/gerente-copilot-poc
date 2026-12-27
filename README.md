@@ -55,23 +55,23 @@ O **Chat é a primeira aba e abre por padrão**. Selecione um dos cinco clientes
 
 A conversa guarda as últimas oito perguntas e respostas por cliente durante a sessão de uma hora. A memória fica apenas no processo Python e se perde ao reiniciar a aplicação. As chamadas usam `store=False`. O botão **Limpar conversa** apaga o histórico daquele cliente na sessão atual. Em modo offline ou falha da OpenAI, o chat mostra o erro e não acrescenta uma resposta à memória. A IA não registra solicitações nem altera cartões. O gerente pode solicitar a análise de contestação por mensagem e registrar a solicitação após revisão e confirmação textual explícita.
 
-O prompt `client-chat-v7` responde primeiro ao assunto perguntado: pedidos amplos de resumo recebem uma visão curta, enquanto perguntas seguintes podem pedir valores, comparação ou detalhes dos protocolos. A conversa anterior ajuda a resolver referências como “esse cartão”; os fatos atualizados do MCP continuam prevalecendo.
+O prompt `client-chat-v8` responde primeiro ao assunto perguntado: perguntas sobre perfil de compras e gastos não antecipam a indicação de cartão. O gerente pode pedir a comparação em uma pergunta seguinte. Pedidos amplos de resumo recebem uma visão curta, e a conversa anterior ajuda a resolver referências como “esse cartão”; os fatos atualizados do MCP continuam prevalecendo.
 
 ## Observabilidade
 
-A aba **Observabilidade** mostra as execuções de chat, recomendação e contestação. É possível filtrar por fluxo e resultado, abrir uma execução e ver a duração de cada chamada MCP e OpenAI, o modelo, o código de erro e os tokens informados pela API. A confirmação de contestação aparece como execução separada. O ID da execução permite correlacionar as etapas com os logs do Go.
+A aba **Observabilidade** mostra as execuções de chat, recomendação e contestação. É possível filtrar por fluxo e resultado e abrir o histórico de uma execução em um modal, com a duração de cada chamada MCP e OpenAI, o modelo, o código de erro e os tokens informados pela API. A confirmação de contestação aparece como execução separada. O ID da execução permite correlacionar as etapas com os logs do Go.
 
 O painel guarda até 500 execuções em memória e limpa o histórico ao reiniciar o container da aplicação. Ele não grava perguntas, prompts, respostas, dados de clientes ou argumentos das ferramentas. Tokens não informados aparecem como indisponíveis. A coleta não altera o resultado do atendimento.
 
 ## Contestação e protocolos
 
-1. Na aba **Contestação**, selecione Mariana Costa e `tx-1002`, descreva a possível duplicidade e clique em **Analisar atendimento**.
-2. Confira cliente, compra, valor, motivo, regras e sugestão de fala. Nenhum caso foi aberto nessa etapa.
-3. Marque a revisão e clique em **Confirmar e registrar solicitação**.
+1. Na aba **Chat**, selecione Mariana Costa e digite: “Quero contestar a compra `tx-1002` por possível cobrança duplicada”.
+2. Confira cliente, compra, valor, motivo, regras e sugestão de fala apresentados na conversa. Nenhum caso foi aberto nessa etapa.
+3. Após revisar, digite **“confirmar contestação”** para registrar. Use **“cancelar contestação”** para descartar a análise sem abrir protocolo.
 4. Abra a aba **Protocolos** para ver contestações, pedidos de segunda via e solicitações de troca. A tabela mostra protocolo, cliente, tipo, referência, descrição, status e data de criação. Filtre por cliente, tipo, status ou texto e use **Atualizar lista** para buscar os dados novamente. O filtro inicial **Em aberto** inclui solicitações abertas e em análise. Repetir a confirmação da mesma proposta retorna o mesmo caso.
 5. Teste `tx-1003` (prazo), `tx-1004` (pendente), `tx-1005` (já contestada), `tx-1006` (injection em compra elegível) e `tx-1007` (estornada).
 
-As compras elegíveis deixam de ser elegíveis depois de uma contestação ativa. A migração versionada acrescenta dez contestações e dez solicitações de cartão aos cinco clientes, preservando protocolos existentes. Os registros são criados uma única vez, com datas relativas à migração; reiniciar containers preserva dados e datas.
+As compras elegíveis deixam de ser elegíveis depois de uma contestação ativa. As migrações versionadas acrescentam dez contestações e dados de atendimento para os cinco clientes. A massa inicial atual mantém pedidos de segunda via para Mariana, Carlos e Ricardo, e somente Beatriz começa com pedido de troca de cartão. Os registros são criados uma única vez, com datas relativas à migração; reiniciar containers preserva dados e datas.
 
 A CLI usa o mesmo serviço de aplicação e pede confirmação **após** imprimir o contexto:
 
@@ -158,9 +158,9 @@ Uma aprovação expirada pode ser renovada na confirmação somente depois de o 
 
 Digite, por exemplo: “Quero contestar uma compra”. O chat pede a compra e o motivo que faltarem e esclarece referências ambíguas. Você também pode informar tudo em uma mensagem: “Quero contestar a compra tx-3001 porque não reconheço a cobrança”.
 
-Com os dados completos, o sistema executa a mesma análise de Preparar atendimento: consulta o MCP, verifica elegibilidade e apresenta fatos, resumo e fala sugerida na conversa. Para registrar após a revisão, digite **confirmar contestação**. Para descartar, digite **cancelar contestação**. Não há formulário ou botão adicional. O protocolo retornado pelo MCP aparece na conversa e a lista de protocolos é atualizada.
+Com os dados completos, o sistema consulta o MCP, verifica elegibilidade e apresenta fatos, resumo e fala sugerida na conversa. Para registrar após a revisão, digite **confirmar contestação**. Para descartar, digite **cancelar contestação**. O protocolo retornado pelo MCP aparece na conversa e a lista de protocolos é atualizada.
 
-A IA extrai a compra e o motivo e solicita apenas a análise; não autoriza registros. O Python reconhece a confirmação textual exata e usa a mesma operação de confirmação da aba Contestação, preservando validações, autorização e idempotência. Um “sim” isolado não registra a solicitação.
+A IA extrai a compra e o motivo e solicita apenas a análise; não autoriza registros. O Python reconhece a confirmação textual exata e executa a operação de confirmação com validações, autorização e idempotência. Um “sim” isolado não registra a solicitação.
 
 A análise pendente fica separada por cliente e sessão no Python por quinze minutos. Recarregar a página preserva a conversa durante a sessão; limpar a conversa, cancelar, expirar a sessão ou reiniciar a aplicação descarta a análise. Protocolos já registrados permanecem no banco. A memória contém até oito interações; chamadas à OpenAI usam `store=False`.
 
@@ -176,4 +176,4 @@ O gerente pode pedir “Quero solicitar uma segunda via; o cartão foi danificad
 
 A migração 5 deixa Fernanda e Beatriz sem o pedido inicial de segunda via, permitindo demonstrar a abertura do protocolo. Ricardo mantém o pedido `req-4001` para consulta. A migração remove apenas as duas linhas iniciais com identificadores e descrições esperados; protocolos registrados depois continuam no banco.
 
-A migração 6 remove apenas o pedido inicial `req-3002` da Fernanda, quando ainda corresponde exatamente ao registro original e não está ligado a uma operação de escrita. Assim é possível demonstrar no chat a solicitação de troca do Essencial para Global Cashback. Reiniciar os containers não limpa o volume; pedidos novos permanecem registrados.
+As migrações 6 e 7 removem apenas os pedidos iniciais de troca de Fernanda, Mariana, Carlos e Ricardo, conferindo identificador, cliente, status, cartões, descrição e ausência de operação de escrita vinculada. Beatriz mantém `req-5002` para demonstrar um pedido em análise. Os outros quatro clientes podem abrir pedidos de troca pelo chat. Reiniciar os containers não limpa o volume; pedidos novos permanecem registrados.

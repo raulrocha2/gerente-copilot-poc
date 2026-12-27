@@ -63,7 +63,7 @@ func TestCardChangeRejectsInvalidDestination(t *testing.T) {
 
 func TestCardChangeRejectsExistingRequest(t *testing.T) {
 	s := fixedStore(t)
-	p := CardChangeRequest{"cli-102", "viajante-milhas", strings.Repeat("s", 64), opaque()[:32]}
+	p := CardChangeRequest{"cli-103", "cotidiano-cashback", strings.Repeat("s", 64), opaque()[:32]}
 	token, err := s.ApproveCardChange(p)
 	if err != nil {
 		t.Fatal(err)

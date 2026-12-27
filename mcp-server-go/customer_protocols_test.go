@@ -6,15 +6,7 @@ func TestCustomerProtocolsByClient(t *testing.T) {
 	s := fixedStore(t)
 	for _, id := range []string{"cli-001", "cli-002", "cli-101", "cli-102", "cli-103"} {
 		protocols, err := s.ListCustomerProtocols(id)
-		want := 4
-		if id == "cli-001" {
-			want = 5
-		} else if id == "cli-101" || id == "cli-103" {
-			want = 3
-			if id == "cli-101" {
-				want = 2
-			}
-		} // Existing contestation remains.
+		want := map[string]int{"cli-001": 4, "cli-002": 3, "cli-101": 2, "cli-102": 3, "cli-103": 3}[id]
 		if err != nil || len(protocols) != want {
 			t.Fatalf("%s: protocols=%+v err=%v", id, protocols, err)
 		}
@@ -35,9 +27,9 @@ func TestCustomerProtocolsByClient(t *testing.T) {
 		if id == "cli-101" || id == "cli-103" {
 			reissues = 0
 		}
-		changes := 1
-		if id == "cli-101" {
-			changes = 0
+		changes := 0
+		if id == "cli-103" {
+			changes = 1
 		}
 		if types["purchase_dispute"] != want-reissues-changes || types["card_reissue"] != reissues || types["card_change"] != changes {
 			t.Fatalf("unexpected protocol types for %s: %+v", id, types)

@@ -2,7 +2,7 @@ package main
 
 import "testing"
 
-func TestDemoCardChangeMigrationPreservesOtherProtocols(t *testing.T) {
+func TestSeedCardChangeMigrationsPreserveOtherProtocols(t *testing.T) {
 	s := fixedStore(t)
 	fernanda, err := s.ListCustomerProtocols("cli-101")
 	if err != nil {
@@ -24,14 +24,23 @@ func TestDemoCardChangeMigrationPreservesOtherProtocols(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	found := false
 	for _, p := range ricardo {
 		if p.ID == "req-4002" {
+			t.Fatal("seeded Ricardo card change remains")
+		}
+	}
+	beatriz, err := s.ListCustomerProtocols("cli-103")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, p := range beatriz {
+		if p.ID == "req-5002" && p.Type == "card_change" {
 			found = true
 		}
 	}
 	if !found {
-		t.Fatal("unrelated card change removed")
+		t.Fatal("Beatriz's seed card change was removed")
 	}
 	// Applying the migration again must not change the live dataset.
 	if err := s.migrate(); err != nil {

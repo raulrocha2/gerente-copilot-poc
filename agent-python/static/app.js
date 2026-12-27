@@ -1,33 +1,14 @@
 const $ = id => document.getElementById(id);
-let csrf = '', current = null, transactionRequest = 0, caseRequest = 0, clients = [], allProtocols = [];
+let csrf = '', caseRequest = 0, clients = [], allProtocols = [];
 let chatRequest = 0;
 let chatMessages = [], chatPending = null, chatError = null;
 const searchText = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-function setBusy(value) { for (const id of ['prepare','client','transaction','reason','reviewed']) $(id).disabled = value; }
 const statusLabel = value => ({settled:'Liquidada',pending:'Pendente',refunded:'Estornada',open:'Aberta',under_review:'Em análise'}[value] || value);
-const money = cents => (cents / 100).toLocaleString('pt-BR', {style:'currency', currency:'BRL'});
 async function api(path, body, method) {
   const response = await fetch(path, method || body ? {method:method || 'POST', headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},...(body ? {body:JSON.stringify(body)} : {})} : {});
   const data = await response.json();
   if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Verifique os dados informados.');
   return data;
-}
-function feedback(message) { $('feedback').textContent = message; }
-function invalidate() { current = null; $('result').hidden = true; $('empty').hidden = false; $('reviewed').checked = false; $('confirm').disabled = true; }
-async function loadTransactions() {
-  invalidate(); $('transaction').replaceChildren();
-  const requestId = ++transactionRequest;
-  $('prepare').disabled = true;
-  let data;
-  try { data = await api('/api/transactions/' + encodeURIComponent($('client').value)); }
-  finally { if (requestId === transactionRequest) $('prepare').disabled = false; }
-  if (requestId !== transactionRequest) return;
-  for (const tx of data.transactions) {
-    const option = document.createElement('option'); option.value = tx.id;
-    option.textContent = `${tx.id} · ${tx.merchant} · ${money(tx.amount_cents)}`;
-    $('transaction').append(option);
-  }
-  if (data.transactions.some(t => t.id === 'tx-1002')) $('transaction').value = 'tx-1002';
 }
 function renderCases() {
   const clientId = $('protocol-client').value, type = $('protocol-type').value, status = $('protocol-status').value;
@@ -95,29 +76,24 @@ async function loadCardClients() {
   const data = await api('/api/card-clients');
   const order = ['cli-101', 'cli-102', 'cli-103', 'cli-001', 'cli-002'];
   clients = [...data.clients].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
-  $('client').replaceChildren();
   $('chat-client').replaceChildren();
   $('protocol-client').replaceChildren();
   const all = document.createElement('option'); all.value = ''; all.textContent = 'Todos os clientes'; $('protocol-client').append(all);
   for (const client of clients) {
-    for (const id of ['client','chat-client','protocol-client']) {
+    for (const id of ['chat-client','protocol-client']) {
       const option = document.createElement('option'); option.value = client.id; option.textContent = client.name;
       $(id).append(option);
     }
   }
 }
 function selectTab(name) {
-  const attendance = name === 'attendance';
   const chat = name === 'chat';
-  $('attendance-intro').hidden = !attendance;
   $('chat-intro').hidden = !chat;
   $('chat-view').hidden = !chat;
   $('protocols-intro').hidden = name !== 'protocols';
   $('observability-intro').hidden = name !== 'observability';
-  $('attendance-view').hidden = !attendance;
   $('protocols-view').hidden = name !== 'protocols';
   $('observability-view').hidden = name !== 'observability';
-  $('tab-attendance').setAttribute('aria-selected', String(attendance));
   $('tab-chat').setAttribute('aria-selected', String(chat));
   $('tab-protocols').setAttribute('aria-selected', String(name === 'protocols'));
   $('tab-observability').setAttribute('aria-selected', String(name === 'observability'));
@@ -129,6 +105,7 @@ function selectTab(name) {
 const observabilityFlow = {chat:'Chat',recommendation:'Recomendação',dispute_prepare:'Preparar contestação',dispute_confirm:'Confirmar contestação'};
 const observabilityStatus = {running:'Em andamento',success:'Sucesso',error:'Erro',fallback:'Texto determinístico'};
 let observabilityOffset = 0;
+let observabilityDetailRequest = 0;
 function tokenLabel(item) {
   return item.input_tokens == null && item.output_tokens == null ? 'Indisponível' : `${item.input_tokens ?? '?'} entrada / ${item.output_tokens ?? '?'} saída`;
 }
@@ -166,20 +143,43 @@ async function loadObservability() {
   } catch (error) { $('observability-count').textContent = error.message; }
 }
 async function showObservabilityDetail(id) {
+  const dialog = $('observability-dialog');
+  const panel = $('observability-detail');
+  const requestId = ++observabilityDetailRequest;
+  panel.textContent = 'Carregando etapas da execução…';
+  if (!dialog.open) dialog.showModal();
+  $('observability-dialog-close').focus();
   try {
     const item = await api('/api/observability/executions/' + encodeURIComponent(id));
-    const panel = $('observability-detail'); panel.hidden = false; panel.replaceChildren();
+    if (requestId !== observabilityDetailRequest || !dialog.open) return;
+    panel.replaceChildren();
     const title = document.createElement('h3'); title.textContent = `${observabilityFlow[item.flow]} · ${observabilityStatus[item.status]} · ${item.duration_ms ?? '…'} ms`;
     const identifier = document.createElement('p'); identifier.className = 'hint'; identifier.textContent = `ID da execução: ${item.id}${item.operation_id ? " · Operação: " + item.operation_id : ""} · Tokens: ${tokenLabel(item)}`;
     panel.append(title, identifier);
+    const stepsTitle = document.createElement('h3'); stepsTitle.textContent = 'Etapas da requisição'; panel.append(stepsTitle);
     for (const step of item.steps) {
       const entry = document.createElement('div'); entry.className = 'observability-step';
       const heading = document.createElement('strong'); heading.textContent = `${{mcp:'MCP',openai:'OpenAI',approval:'Aprovação'}[step.kind] || step.kind} · ${step.name}`;
       const detail = document.createElement('span'); detail.textContent = `${step.offset_ms}–${(step.offset_ms + step.duration_ms).toFixed(2)} ms · ${observabilityStatus[step.status] || step.status} · ${step.duration_ms} ms${step.model ? ' · ' + step.model : ''}${step.error_code ? ' · ' + step.error_code : ''}${step.kind === 'openai' ? ' · tokens: ' + tokenLabel(step) : ''}`;
       entry.append(heading, detail); panel.append(entry);
     }
-  } catch (error) { $('observability-detail').textContent = error.message; $('observability-detail').hidden = false; }
+    if (!item.steps.length) {
+      const empty = document.createElement('p'); empty.className = 'hint'; empty.textContent = 'Nenhuma etapa registrada para esta execução.'; panel.append(empty);
+    }
+  } catch (error) {
+    if (requestId === observabilityDetailRequest && dialog.open) panel.textContent = error.message;
+  }
 }
+$('observability-dialog-close').addEventListener('click', () => $('observability-dialog').close());
+$('observability-dialog').addEventListener('close', () => {
+  ++observabilityDetailRequest;
+  $('observability-detail').replaceChildren();
+});
+$('observability-dialog').addEventListener('click', event => {
+  if (event.target !== event.currentTarget) return;
+  const bounds = event.currentTarget.getBoundingClientRect();
+  if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) event.currentTarget.close();
+});
 $('tab-observability').addEventListener('click', () => selectTab('observability'));
 $('observability-refresh').addEventListener('click', loadObservability);
 for (const id of ['observability-flow','observability-status']) $(id).addEventListener('change', () => { observabilityOffset = 0; loadObservability(); });
@@ -237,29 +237,6 @@ async function loadChat() {
     if (requestId === chatRequest) { chatError = {question:null, message:error.message}; renderChat(); }
   }
 }
-function show(data) {
-  current = data; $('empty').hidden = true; $('result').hidden = false;
-  const ctx = data.context, eligible = ctx.eligibility.eligible;
-  $('status').textContent = data.state === 'DONE' ? 'SOLICITAÇÃO REGISTRADA' : eligible ? 'ELEGÍVEL PARA ANÁLISE' : 'ABERTURA BLOQUEADA';
-  $('status').className = 'badge' + (eligible ? '' : ' blocked');
-  $('source').textContent = 'Texto: ' + data.briefing.source;
-  $('facts').replaceChildren();
-  for (const [label, value] of Object.entries({'Cliente':ctx.client.name,'Compra':ctx.transaction.id,'Estabelecimento':ctx.transaction.merchant,'Data':ctx.transaction.date,'Valor':money(ctx.transaction.amount_cents),'Status':statusLabel(ctx.transaction.status),'Motivo':ctx.reason})) {
-    const dt = document.createElement('dt'), dd = document.createElement('dd');dt.textContent=label;dd.textContent=value;$('facts').append(dt,dd);
-  }
-  $('summary').textContent = `Transações disponíveis: ${money(ctx.summary.settled_total_cents)} liquidados e ${money(ctx.summary.pending_total_cents)} pendentes. Não representa uma fatura.`;
-  $('rules').replaceChildren();for (const rule of ctx.eligibility.reasons) {const li=document.createElement('li');li.textContent=rule;$('rules').append(li);}
-  $('brief-summary').textContent = data.briefing.content.resumo;
-  $('speech').textContent = data.briefing.content.fala_sugerida;
-  $('warning').hidden = !data.briefing.warning;$('warning').textContent=data.briefing.warning;
-  $('approval').hidden = data.state !== 'WAIT_CONFIRMATION';
-  $('receipt').hidden = !data.case;
-  if(data.case) { $('receipt').textContent=`Protocolo ${data.case.id} · Status: ${statusLabel(data.case.status)}. Solicitação recebida para análise. Não representa aprovação de reembolso.`; }
-  $('operation').textContent = 'Atendimento: ' + data.operation_id;
-  $('reviewed').checked=false;$('confirm').disabled=true;
-}
-$('client').addEventListener('change',()=>{loadTransactions().catch(e=>feedback(e.message));});
-$('tab-attendance').addEventListener('click', () => selectTab('attendance'));
 $('tab-chat').addEventListener('click', () => selectTab('chat'));
 $('tab-protocols').addEventListener('click', () => selectTab('protocols'));
 $('chat-client').addEventListener('change', loadChat);
@@ -305,22 +282,8 @@ $('refresh-protocols').addEventListener('click', loadCases);
 for (const id of ['protocol-client', 'protocol-type', 'protocol-status', 'protocol-search']) {
   $(id).addEventListener(id === 'protocol-search' ? 'input' : 'change', renderCases);
 }
-$('transaction').addEventListener('change',invalidate);
-$('reason').addEventListener('input',invalidate);
-$('prepare-form').addEventListener('submit',async event=>{
-  event.preventDefault();invalidate();setBusy(true);feedback('Reunindo fatos e preparando o atendimento…');
-  try { show(await api('/api/prepare',{client_id:$('client').value,transaction_id:$('transaction').value,reason:$('reason').value}));feedback('Contexto pronto. Revise os fatos e a sugestão de fala.'); }
-  catch(error){feedback(error.message);}finally{setBusy(false);}
-});
-$('reviewed').addEventListener('change',()=>{$('confirm').disabled=!$('reviewed').checked;});
-$('confirm').addEventListener('click',async()=>{
-  if(!current || !$('reviewed').checked)return;
-  $('confirm').disabled=true;setBusy(true);feedback('Registrando a solicitação…');
-  try{show(await api('/api/confirm',{operation_id:current.operation_id}));feedback('Solicitação registrada. Guarde o protocolo.');}
-  catch(error){feedback(error.message);$('confirm').disabled=false;}finally{setBusy(false);}
-});
 (async()=>{try{const boot=await api('/api/bootstrap');csrf=boot.csrf;$('mode').textContent=boot.llm_mode==='openai'?'OPENAI · ONLINE':'MODO OFFLINE';
 await loadCardClients();
 if ($('tab-protocols').getAttribute('aria-selected') === 'true') await loadCases();
 if ($('tab-chat').getAttribute('aria-selected') === 'true') await loadChat();
-await loadTransactions();}catch(error){feedback(error.message);}})();
+}catch(error){chatError={question:null,message:error.message};renderChat();}})();
